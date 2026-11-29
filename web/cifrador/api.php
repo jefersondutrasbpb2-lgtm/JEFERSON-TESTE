@@ -225,7 +225,11 @@ if ($acao === 'gravar_repertorio') {
         if (!is_array($item) || !idValido($item['id'] ?? null)) falhar(400, 'invalido', 'Música inválida no repertório.');
         $semis = $item['semis'] ?? 0;
         if (!is_int($semis) || $semis < -11 || $semis > 11) falhar(400, 'invalido', 'Tom inválido no repertório.');
-        $limpos[] = ['id' => $item['id'], 'semis' => $semis];
+        // Momento do culto (ex.: "Louvor trinitário", "Ofertório"): texto livre, opcional.
+        $momento = $item['momento'] ?? '';
+        if (!is_string($momento)) falhar(400, 'invalido', 'Momento inválido no repertório.');
+        $momento = trim(mb_substr($momento, 0, 60));
+        $limpos[] = ['id' => $item['id'], 'semis' => $semis] + ($momento !== '' ? ['momento' => $momento] : []);
     }
     $repertorio = [
         'nome' => trim(textoLimpo($entrada['nome'] ?? '', LIMITE_NOME, 'nome')) ?: 'Culto',

@@ -2269,3 +2269,163 @@ h1[tabindex="-1"]:focus-visible {
   width: 28px;
   height: 28px;
 }
+
+/* ===================== Momento do culto e sequência ===================== */
+.momento-atual {
+  align-self: flex-start;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--surface);
+  background: var(--chord);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-5);
+}
+.proxima {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.proxima::before {
+  content: "→ ";
+}
+body.culto.ajuste .momento-atual {
+  font-size: 12px;
+}
+/* Momento e próxima música na mesma linha, acima do título (também no Ajustar à tela) */
+.culto-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+.culto-info:not(:has(:not([hidden]))) {
+  display: none;
+}
+body.culto.ajuste .proxima {
+  font-size: 13px;
+}
+/* Campo "Momento" no editor do repertório */
+.ri-mom {
+  width: 100%;
+  max-width: 320px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--chord);
+  background: var(--chord-soft);
+  border: 1px dashed var(--line-campo) !important;
+  border-radius: var(--radius-pill);
+  padding: 3px var(--space-4);
+  margin-bottom: var(--space-1);
+}
+.ri-mom::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* Painel da sequência no modo culto */
+.seq-painel {
+  position: fixed;
+  z-index: 30;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: 120px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px #00000040;
+  padding: var(--space-3);
+}
+.seq-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.seq-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.seq-grupo {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--chord);
+  padding: var(--space-4) var(--space-3) var(--space-1);
+}
+.seq-lista button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: left;
+  border: 1px solid transparent;
+  background: none;
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  min-height: 48px;
+  color: var(--ink);
+}
+.seq-lista button:hover {
+  background: var(--surface-2);
+}
+.seq-lista button[aria-current="true"] {
+  background: var(--chord-soft);
+  border-color: var(--chord);
+}
+.seq-n {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--chord);
+  min-width: 1.4em;
+  text-align: center;
+}
+.seq-nome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.seq-nome small {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 860px) {
+  #cbSeq {
+    font-size: 0;
+    width: 44px;
+    padding: 0;
+  }
+  #cbSeq::before {
+    content: "☰";
+    font-size: 18px;
+  }
+  .seq-painel {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    width: auto;
+    bottom: 130px;
+  }
+}
+@media print {
+  .imp-capa em {
+    font-style: normal;
+    font-weight: 700;
+    color: #1d3ab4;
+  }
+}
+/* A linha "1ª de 8 · Momento → Próxima" já mostra a posição e a Sequência substitui as bolinhas */
+body.culto .palco-pos {
+  display: none !important;
+}

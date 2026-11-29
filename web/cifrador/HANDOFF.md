@@ -361,6 +361,17 @@ Com `prefers-reduced-motion: reduce`, as transições de barra e progresso são 
 - Menus "+ Repertório" e "+ Novo": foco na 1ª opção, ↑ ↓, Esc fecha e volta ao botão, Tab fecha.
 - Alvos de toque de 44px no celular (filtros, links, ‹ › dos desenhos; bolinhas do palco com 28px).
 
+## 10h. Momento do culto e sequência
+
+- Cada música do repertório pode ter um **momento** (`itens[].momento`, texto livre até 60 caracteres;
+  sugestões no `<datalist id="momentos">`: Louvor trinitário, Ofertório, Momento de louvor, Ceia,
+  Abertura, Apelo, Encerramento). Digitado no editor do repertório; salva sem redesenhar a lista.
+- Modo culto (repertório): linha acima do título "1ª de 4 · LOUVOR TRINITÁRIO → Próxima: Nome ·
+  Ofertório" (também no Ajustar à tela); a barra mostra "1 de 4 · momento". As bolinhas saíram do palco.
+- Botão **☰ Sequência** na barra: lista do culto agrupada por momento, com tom, a atual destacada;
+  tocar pula para a música. Foco vai para a atual; Esc fecha só a lista (o 2º Esc sai do culto).
+- Impressão: a capa lista "Momento: Música  Tom".
+
 ## 11. Código
 
 - `assets/app.js`: os nomes do arquivo inteiro são legíveis (`renderizar`, `abrirCifra`,

@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap">
-  <script type="module" crossorigin src="./assets/app.js?v=42b2a58b9f"></script>
-  <link rel="stylesheet" crossorigin href="./assets/estilo.css?v=8058feb1db">
+  <script type="module" crossorigin src="./assets/app.js?v=3ca0e1d84b"></script>
+  <link rel="stylesheet" crossorigin href="./assets/estilo.css?v=46eb2c7d7e">
 </head>
 <body>
 <a class="pular" href="#principal">Pular para o conteúdo</a>
@@ -155,6 +155,10 @@ Em             C
         </div>
         <button class="btn" id="printBtn">Imprimir</button>
       </div>
+      <div class="culto-info">
+        <span class="momento-atual" id="shMomento" hidden></span>
+        <span class="proxima" id="shProxima" hidden></span>
+      </div>
       <div class="songhead"><h1 id="shTitle">Sem título</h1><div class="sub" id="shSub"></div></div>
       <div class="keyline" id="keyLine"></div>
       <div class="diagrams" id="diagrams" aria-label="Desenhos dos acordes"></div>
@@ -168,9 +172,23 @@ Em             C
 <div class="palco-pos" id="palcoPos" hidden></div>
 <button class="palco-seta esq" id="palcoPrev" aria-label="Música anterior" hidden>‹</button>
 <button class="palco-seta dir" id="palcoNext" aria-label="Próxima música" hidden>›</button>
+<div class="seq-painel" id="seqPainel" role="dialog" aria-label="Sequência do culto" hidden>
+  <div class="seq-cab"><strong id="seqTit">Sequência do culto</strong><button class="btn sq" id="seqFechar" aria-label="Fechar sequência">✕</button></div>
+  <ol class="seq-lista" id="seqLista"></ol>
+</div>
+<datalist id="momentos">
+  <option value="Louvor trinitário">
+  <option value="Ofertório">
+  <option value="Momento de louvor">
+  <option value="Ceia">
+  <option value="Abertura">
+  <option value="Apelo">
+  <option value="Encerramento">
+</datalist>
 <div class="cultobar" id="cultoBar" hidden>
   <div class="cb-nav">
     <button class="btn" id="cbExit">✕ Sair</button>
+    <button class="btn" id="cbSeq" aria-expanded="false" aria-controls="seqPainel">☰ Sequência</button>
     <button class="btn sq" id="cbPrev" aria-label="Música anterior">‹</button>
     <span class="cb-pos" id="cbPos"></span>
     <button class="btn sq" id="cbNext" aria-label="Próxima música">›</button>

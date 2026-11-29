@@ -2043,6 +2043,7 @@ function entrarCulto(rep = null, pos = 0) {
 }
 function sairCulto() {
   (culto = null),
+    sequenciaCulto(),
     (elemento("cbDica").hidden = !0),
     ajustarTela(),
     document.body.classList.remove("ocioso"),
@@ -2194,12 +2195,65 @@ function dicaAoEntrar() {
     );
   barraSome() && dica("Mexa o mouse para ver os controles");
 }
+/** Momento do culto de uma música do repertório, ou "" se não tiver. */
+const momentoDe = (r, i) => ((r && r.itens[i] && r.itens[i].momento) || "").trim();
+function sequenciaCulto() {
+  const r = culto && culto.rep,
+    temRep = !!r && r.itens.length > 1;
+  elemento("cbSeq").hidden = !temRep;
+  if (!r) return (elemento("shMomento").hidden = elemento("shProxima").hidden = !0), fecharSequencia();
+  const mom = momentoDe(r, culto.pos),
+    prox = r.itens[culto.pos + 1],
+    cprox = prox && biblioteca.achar(prox.id);
+  elemento("shMomento").hidden = !1;
+  elemento("shMomento").textContent = `${culto.pos + 1}ª de ${r.itens.length}${mom ? " · " + mom : ""}`;
+  elemento("shProxima").hidden = !prox;
+  prox &&
+    (elemento("shProxima").textContent =
+      `Próxima: ${cprox ? cprox.title : "?"}${momentoDe(r, culto.pos + 1) ? " · " + momentoDe(r, culto.pos + 1) : ""}`);
+  elemento("seqPainel").hidden || montarSequencia();
+}
+function montarSequencia() {
+  const r = culto.rep;
+  elemento("seqTit").textContent = r.nome;
+  let anterior = null;
+  elemento("seqLista").innerHTML = r.itens
+    .map((it, i) => {
+      const c = biblioteca.achar(it.id),
+        mom = momentoDe(r, i),
+        grupo = mom && mom !== anterior ? `<li class="seq-grupo" aria-hidden="true">${esc(mom)}</li>` : "";
+      anterior = mom;
+      return `${grupo}<li><button data-i="${i}"${i === culto.pos ? ' aria-current="true"' : ""}><span class="seq-n">${i + 1}</span><span class="seq-nome"><strong>${esc(c ? c.title : "Música excluída")}</strong>${mom ? `<small>${esc(mom)}</small>` : ""}</span><span class="tom">${esc(c ? tomDe(c, it.semis) : "–")}</span></button></li>`;
+    })
+    .join("");
+}
+function abrirSequencia() {
+  montarSequencia(),
+    (elemento("seqPainel").hidden = !1),
+    elemento("cbSeq").setAttribute("aria-expanded", "true");
+  const atual =
+    elemento("seqLista").querySelector('[aria-current="true"]') ||
+    elemento("seqLista").querySelector("button");
+  atual && atual.focus();
+}
+function fecharSequencia() {
+  (elemento("seqPainel").hidden = !0), elemento("cbSeq").setAttribute("aria-expanded", "false");
+}
+elemento("cbSeq").onclick = () => (elemento("seqPainel").hidden ? abrirSequencia() : fecharSequencia());
+elemento("seqFechar").onclick = () => (fecharSequencia(), elemento("cbSeq").focus());
+elemento("seqLista").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-i]");
+  b && culto && culto.rep && ((culto.pos = Number(b.dataset.i)), fecharSequencia(), abrirDoRepertorio());
+});
+elemento("seqPainel").addEventListener("keydown", (e) => {
+  e.key === "Escape" && (e.stopPropagation(), fecharSequencia(), elemento("cbSeq").focus());
+});
 function barraCulto() {
-  reajustar(), palcoNavegacao();
+  reajustar(), palcoNavegacao(), sequenciaCulto();
   const r = culto && culto.rep;
   (elemento("cbPrev").hidden = elemento("cbNext").hidden = !r),
     (elemento("cbPos").textContent = r
-      ? `${culto.pos + 1} de ${r.itens.length} · ${r.nome}`
+      ? `${culto.pos + 1} de ${r.itens.length} · ${momentoDe(r, culto.pos) || r.nome}`
       : elemento("shTitle").textContent);
   r &&
     ((elemento("cbPrev").disabled = culto.pos <= 0),
@@ -2222,7 +2276,11 @@ const letraManual = (passo) => {
 };
 // Botão da barra não fica com o foco: assim espaço/Enter do pedal trocam de música, não repetem o botão.
 elemento("cultoBar").addEventListener("click", () =>
-  setTimeout(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()),
+  setTimeout(() => {
+    const a = document.activeElement;
+    // a lista da Sequência fica com o foco (é por ela que se escolhe a música pelo teclado)
+    a && a.blur && !a.closest("#seqPainel") && a.blur();
+  }),
 );
 elemento("cbFUp").onclick = () => letraManual(1);
 elemento("cbFDown").onclick = () => letraManual(-1);
@@ -2231,7 +2289,7 @@ document.addEventListener("keydown", (e) => {
   if (!culto || e.target.closest("input, textarea, select")) return;
   const proxima = ["ArrowRight", "PageDown"].concat(estado.ajuste ? ["ArrowDown", " ", "Enter"] : []),
     anterior = ["ArrowLeft", "PageUp"].concat(estado.ajuste ? ["ArrowUp"] : []);
-  if (e.key === "Escape") return sairCulto();
+  if (e.key === "Escape") return elemento("seqPainel").hidden ? sairCulto() : fecharSequencia();
   proxima.includes(e.key)
     ? (e.preventDefault(), andar(1))
     : anterior.includes(e.key) && (e.preventDefault(), andar(-1));
@@ -2513,7 +2571,7 @@ function repItens() {
     ? r.itens
         .map((it, i) => {
           const c = biblioteca.achar(it.id);
-          return `<li data-i="${i}"><span class="alca" aria-hidden="true" title="Arraste para mudar a ordem">⠿</span><div class="ri-nome"><strong>${esc(c ? c.title : "Música excluída da biblioteca")}</strong><span>${esc(c ? c.artist || "" : "")}</span></div><div class="ri-tom" role="group" aria-label="Tom de ${esc(c ? c.title : "")}"><button class="btn sq" data-a="tom" data-d="-1" aria-label="Meio tom abaixo">−</button><span class="keybox">${esc(c ? tomDe(c, it.semis) : "–")}</span><button class="btn sq" data-a="tom" data-d="1" aria-label="Meio tom acima">+</button></div><div class="ri-ord"><button class="btn sq" data-a="sobe" aria-label="Subir"${i ? "" : " disabled"}>↑</button><button class="btn sq" data-a="desce" aria-label="Descer"${i < r.itens.length - 1 ? "" : " disabled"}>↓</button><button class="btn sq ghost" data-a="tira" aria-label="Tirar do repertório">✕</button></div></li>`;
+          return `<li data-i="${i}"><span class="alca" aria-hidden="true" title="Arraste para mudar a ordem">⠿</span><div class="ri-nome"><input class="ri-mom" list="momentos" value="${esc(it.momento || "")}" placeholder="Momento do culto (ex.: Ofertório)" aria-label="Momento do culto de ${esc(c ? c.title : "")}" autocomplete="off"><strong>${esc(c ? c.title : "Música excluída da biblioteca")}</strong><span>${esc(c ? c.artist || "" : "")}</span></div><div class="ri-tom" role="group" aria-label="Tom de ${esc(c ? c.title : "")}"><button class="btn sq" data-a="tom" data-d="-1" aria-label="Meio tom abaixo">−</button><span class="keybox">${esc(c ? tomDe(c, it.semis) : "–")}</span><button class="btn sq" data-a="tom" data-d="1" aria-label="Meio tom acima">+</button></div><div class="ri-ord"><button class="btn sq" data-a="sobe" aria-label="Subir"${i ? "" : " disabled"}>↑</button><button class="btn sq" data-a="desce" aria-label="Descer"${i < r.itens.length - 1 ? "" : " disabled"}>↓</button><button class="btn sq ghost" data-a="tira" aria-label="Tirar do repertório">✕</button></div></li>`;
         })
         .join("")
     : '<p class="empty">Nenhuma música ainda. Busque abaixo e toque no nome para adicionar.</p>';
@@ -2533,6 +2591,15 @@ elemento("repItens").addEventListener("click", (e) => {
         ? ([its[i + 1], its[i]] = [its[i], its[i + 1]])
         : its.splice(i, 1);
   repItens(), repMudou();
+});
+// Momento digitado: guarda sem redesenhar a lista (para não tirar o foco do campo).
+elemento("repItens").addEventListener("input", (e) => {
+  const campo = e.target.closest(".ri-mom");
+  if (!campo || !repAtual) return;
+  const i = Number(campo.closest("li").dataset.i);
+  const v = campo.value.trim();
+  v ? (repAtual.itens[i].momento = v) : delete repAtual.itens[i].momento;
+  repMudou();
 });
 elemento("repBusca").addEventListener("input", () => {
   const busca = semAcento(elemento("repBusca").value.trim());
@@ -2866,7 +2933,7 @@ elemento("printBtn").onclick = () =>
 elemento("repImprimir").onclick = () => {
   const r = repAtual;
   if (!r || !r.itens.length) return;
-  const capa = `<header class="imp-capa"><h1>${esc(r.nome)}</h1><p>${r.data ? esc(dataBR(r.data)) + " · " : ""}${r.itens.length} músicas</p><ol>${r.itens.map((it) => `<li>${esc((biblioteca.achar(it.id) || { title: "?" }).title)} <b>${esc(biblioteca.achar(it.id) ? tomDe(biblioteca.achar(it.id), it.semis) : "")}</b></li>`).join("")}</ol></header>`;
+  const capa = `<header class="imp-capa"><h1>${esc(r.nome)}</h1><p>${r.data ? esc(dataBR(r.data)) + " · " : ""}${r.itens.length} músicas</p><ol>${r.itens.map((it) => `<li>${it.momento ? `<em>${esc(it.momento)}:</em> ` : ""}${esc((biblioteca.achar(it.id) || { title: "?" }).title)} <b>${esc(biblioteca.achar(it.id) ? tomDe(biblioteca.achar(it.id), it.semis) : "")}</b></li>`).join("")}</ol></header>`;
   imprimir(
     capa +
       r.itens

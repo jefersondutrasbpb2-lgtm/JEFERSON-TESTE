@@ -33,15 +33,24 @@ LOTE_STATUS = "últimos ingressos" if ULTIMOS else "disponível"
 VIRADA = None
 VIRADA_DIA, VIRADA_DATA, VIRADA_HORA = "", "", ""
 # Percentual de ingressos vendidos (informado pela organização). None tira a barra da página
-VENDIDOS_PCT = 71
+VENDIDOS_PCT = 92
+# A partir de 85% vendidos a página entra em "quase esgotado": faixa no topo, bloco grande na seção de ingressos,
+# selos "últimos lugares" e a barra do celular com o percentual
+ESGOTANDO = bool(VENDIDOS_PCT and VENDIDOS_PCT >= 85)
+RESTAM_PCT = 100 - (VENDIDOS_PCT or 0)
 
 def barra_vendidos(extra=""):
     if not VENDIDOS_PCT:
         return ""
-    return (f'<div class="sold{extra}" role="img" aria-label="{VENDIDOS_PCT}% dos ingressos já foram vendidos">'
-            f'<p class="sold__txt"><strong>{VENDIDOS_PCT}%</strong> dos ingressos já foram vendidos</p>'
+    txt = (f'<strong>{VENDIDOS_PCT}%</strong> vendidos · restam só <strong>{100 - VENDIDOS_PCT}%</strong> dos lugares'
+           if VENDIDOS_PCT >= 85 else f'<strong>{VENDIDOS_PCT}%</strong> dos ingressos já foram vendidos')
+    return (f'<div class="sold{extra}{" sold--hot" if VENDIDOS_PCT >= 85 else ""}" role="img" aria-label="{VENDIDOS_PCT}% dos ingressos já foram vendidos">'
+            f'<p class="sold__txt">{txt}</p>'
             f'<span class="sold__bar" aria-hidden="true"><span style="width:{VENDIDOS_PCT}%"></span></span></div>')
-LOTE_FRASE = (f"Estamos nos últimos ingressos do {LOTE}, e quando ele virar o valor sobe." if ULTIMOS
+if ESGOTANDO and not ULTIMOS:
+    LOTE_STATUS = "últimos lugares"
+LOTE_FRASE = (f"{VENDIDOS_PCT}% dos ingressos já foram vendidos, e restam só {RESTAM_PCT}% dos lugares." if ESGOTANDO
+              else f"Estamos nos últimos ingressos do {LOTE}, e quando ele virar o valor sobe." if ULTIMOS
               else f"O {LOTE} está aberto, e os próximos lotes sobem de valor.")
 INGRESSOS = {
     # Lote 2 (25/11): parcelas calculadas pela mesma taxa da Eduzz que dava 12x 25,55 em 247 e 12x 35,89 em 347
@@ -95,7 +104,7 @@ html = must_replace(html, "<title>Sertão Negócios 2026 · 03 e 04 de dezembro 
 html = must_sub(html, r'<meta name="description" content="[^"]*">',
                 '<meta name="description" content="Ingressos Smart e VIP do Sertão Negócios 2026, com Moisés Ramos, '
                 'Rick Chesther, Rossandro Klinjey, Padre Fabrício Timóteo e mais 10 palestrantes. 03 e 04 de dezembro, '
-                f'em Patos-PB. ' + (f'Últimos ingressos do {LOTE}.' if ULTIMOS else f'{LOTE} disponível.') + '">')
+                f'em Patos-PB. ' + (f'{VENDIDOS_PCT}% dos ingressos vendidos.' if ESGOTANDO else f'Últimos ingressos do {LOTE}.' if ULTIMOS else f'{LOTE} disponível.') + '">')
 
 # Faixa da virada do lote, no topo, junto do menu
 if VIRADA:
@@ -104,6 +113,14 @@ if VIRADA:
     <span class="lot__dot" aria-hidden="true"></span>
     <span class="topbar__msg"><strong><span class="topbar__o">O </span>{LOTE} vira <span class="topbar__dia">{VIRADA_DIA}, </span>{VIRADA_DATA}, às {VIRADA_HORA}</strong><span class="cd-live" hidden> · faltam <b data-cd-text></b></span></span>
     <span class="topbar__cta">Garantir meu ingresso <svg class="btn__icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+  </a>
+''')
+elif ESGOTANDO:
+    html = must_replace(html, '<header class="nav" data-nav>\n', f'''<header class="nav" data-nav>
+  <a class="topbar" href="#ingressos" data-cta="topbar">
+    <span class="lot__dot" aria-hidden="true"></span>
+    <span class="topbar__msg"><strong>{VENDIDOS_PCT}% dos ingressos vendidos</strong> · restam só {RESTAM_PCT}%<span class="topbar__dia"> dos lugares</span></span>
+    <span class="topbar__cta">Garantir o meu <svg class="btn__icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
   </a>
 ''')
 
@@ -390,7 +407,15 @@ escassez_html = f'''<div class="scarce{' scarce--cd' if VIRADA else ''}" role="n
             <p><strong>Últimos ingressos do {LOTE}.</strong> {f'Ele vira na {VIRADA_DIA}, {VIRADA_DATA}, às&nbsp;{VIRADA_HORA}, e o mesmo ingresso passa a custar mais.' if VIRADA else 'Quando eles acabarem, o lote vira e o mesmo ingresso passa a custar mais.'}</p>
           </div>{cd_html}{(chr(10) + '          ' + barra_vendidos(' sold--dark')) if VENDIDOS_PCT else ''}
         </div>
-        ''' if ULTIMOS else ((f'<div class="scarce scarce--sold" data-reveal>' + barra_vendidos(' sold--dark') + '</div>\n        ') if VENDIDOS_PCT else "")
+        ''' if ULTIMOS else (f'''<div class="hot" data-reveal>
+          <p class="hot__num"><b>{VENDIDOS_PCT}%</b><span>dos ingressos<br>já foram vendidos</span></p>
+          <div class="hot__body">
+            <p class="hot__title"><span class="lot__dot" aria-hidden="true"></span>O Sertão Negócios está quase esgotado.</p>
+            <p>Restam só <strong>{RESTAM_PCT}% dos 400 lugares</strong>. Quando eles acabarem, acabou: o auditório não aumenta.</p>
+            <span class="hot__bar" aria-hidden="true"><span style="width:{VENDIDOS_PCT}%"></span></span>
+          </div>
+        </div>
+        ''' if ESGOTANDO else (f'<div class="scarce scarce--sold" data-reveal>' + barra_vendidos(' sold--dark') + '</div>\n        ') if VENDIDOS_PCT else "")
 
 # Com o aviso de últimos ingressos, o parágrafo sai (falar do Lote 0 confundia o comprador)
 tickets_lead = ("" if ULTIMOS else f'O <strong>{LOTE}</strong> está aberto, com pagamento em até <strong>{INGRESSOS["smart"]["parcelas"] or "00"}x</strong>, e os próximos lotes sobem de valor.')
@@ -505,7 +530,7 @@ html = must_sub(html, r'<p class="finale__ps" data-reveal>.*?</p>',
 
 # Barra do celular e WhatsApp
 html = must_replace(html, '<a class="btn btn--sol btn--block" href="#cadastro" data-cta="dock">Entrar na comunidade · grátis</a>',
-                    f'<a class="btn btn--sol btn--block" href="#ingressos" data-cta="dock">' + ((f'<span>Últimos ingressos · {LOTE}</span><small class="dock__vira">Vira {VIRADA_DATA}, às {VIRADA_HORA}<span class="cd-live" hidden> · faltam <b data-cd-text></b></span></small>' if VIRADA else f'Últimos ingressos · {LOTE}') if ULTIMOS else f'Garantir meu ingresso · {LOTE}') + '</a>')
+                    f'<a class="btn btn--sol btn--block" href="#ingressos" data-cta="dock">' + ((f'<span>Últimos ingressos · {LOTE}</span><small class="dock__vira">Vira {VIRADA_DATA}, às {VIRADA_HORA}<span class="cd-live" hidden> · faltam <b data-cd-text></b></span></small>' if VIRADA else f'Últimos ingressos · {LOTE}') if ULTIMOS else (f'<span>Garantir meu ingresso · {LOTE}</span><small class="dock__vira"><b>{VENDIDOS_PCT}% vendidos</b> · últimos lugares</small>' if ESGOTANDO else f'Garantir meu ingresso · {LOTE}')) + '</a>')
 html = must_replace(html, '<span class="wa__opt-d">Lote 0, programação e inscrição</span>',
                     '<span class="wa__opt-d">Ingressos, pagamento e programação</span>')
 

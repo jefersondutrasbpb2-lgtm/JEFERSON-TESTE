@@ -322,6 +322,9 @@ PATROCINIO = [
     {"slug": "acaimix", "nome": "Açaímix Brazil", "alto": True},
     {"slug": "colinas", "nome": "Colinas Engenharia", "alto": True},
     {"slug": "vertia", "nome": "Vertia Growth Systems & Technology", "escuro": True},
+    {"slug": "microlab", "nome": "Microlab Laboratório de Análises Clínicas", "alto": True, "claro": True},
+    {"slug": "falefacil", "nome": "Fale Fácil"},
+    {"slug": "genpac", "nome": "Genpac Sistemas", "alto": True, "claro": True},
 ]
 logos = "".join(f'''
             <li class="sponsor{' sponsor--dark' if p.get('escuro') else ''}{' sponsor--alto' if p.get('alto') else ''}{' sponsor--claro' if p.get('claro') else ''}"><img src="assets/img/patrocinio-{p["slug"]}.webp" alt="{p["nome"]}" loading="lazy" decoding="async"></li>'''

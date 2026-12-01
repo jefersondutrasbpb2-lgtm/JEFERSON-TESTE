@@ -796,7 +796,7 @@ button { font: inherit; color: inherit; }
 .sponsor--dark:hover img { opacity: .9; }
 .sponsor--alto { height: 48px; }
 @media (min-width: 640px) { .sponsors__grid { gap: 22px 28px; } .sponsor { width: 88px; height: 40px; } .sponsor--alto { height: 56px; } }
-@media (min-width: 900px) { .sponsors__grid { gap: 26px 36px; } .sponsor { width: 104px; height: 44px; } .sponsor--alto { height: 62px; } }
+@media (min-width: 900px) { .sponsors__grid { gap: 26px 30px; max-width: 1240px; } .sponsor { width: 96px; height: 42px; } .sponsor--alto { height: 60px; } }
 
 /* =========================================================
    08 PERGUNTAS FREQUENTES

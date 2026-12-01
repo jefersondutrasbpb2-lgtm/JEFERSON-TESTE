@@ -365,6 +365,43 @@ def ticket_price(key):
             f'<span class="ticket__old">{LOTE_ANTERIOR} <s>{brl(t["anterior"])}</s> <em>encerrado</em></span></div>')
 
 
+# Programação oficial (03 e 04/12) e local do evento
+LOCAL = {
+    "nome": "Patos Shopping",
+    "ponto": "no 1º andar, ao lado da praça de alimentação",
+    "endereco": "R. Horácio Nóbrega, 347, Belo Horizonte, Patos-PB, 58704-000",
+    "mapa": "https://www.google.com/maps/search/?api=1&query=" + quote("Patos Shopping, R. Horácio Nóbrega, 347, Patos - PB"),
+}
+PROGRAMACAO = {
+    "03": [("16h", "Início do credenciamento", "Retirada de credencial e pulseira."),
+           ("18h", "Abertura oficial do evento", "No palco principal."),
+           ("18h às 22h", "Palestras e apresentações de cases", "A primeira noite de conteúdo.")],
+    "04": [("7h", "Credenciamento", "Para quem ainda não retirou a credencial."),
+           ("8h30", "Palestras e apresentações de cases", "Programação da manhã."),
+           ("12h30", "Intervalo para almoço", "Pausa na programação."),
+           ("14h", "Retomada da programação", "Palestras e cases da tarde."),
+           ("22h", "Encerramento do evento", "Fechamento do Sertão Negócios 2026.")],
+}
+for dia, itens in PROGRAMACAO.items():
+    lis = "\n".join(f'            <li><time>{h}</time><div><h3>{t}</h3><p>{d}</p></div></li>' for h, t, d in itens)
+    html, n = re.subn(r'(<span class="day__num">' + dia + r'</span>.*?<ol class="timeline">\n).*?(\n\s*</ol>)',
+                      lambda m: m.group(1) + lis + m.group(2), html, count=1, flags=re.S)
+    if n != 1:
+        fail(f"programação do dia {dia} não encontrada")
+html = must_sub(html, r'<p class="schedule__note" data-reveal>.*?</p>', f'''<div class="venue" data-reveal>
+        <span class="venue__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+        <div class="venue__txt">
+          <p class="venue__kicker">Local do evento</p>
+          <p class="venue__name">{LOCAL["nome"]}</p>
+          <p class="venue__where"><strong>1º andar, ao lado da praça de alimentação</strong></p>
+          <p class="venue__addr">{LOCAL["endereco"]}</p>
+        </div>
+        <a class="btn btn--light venue__btn" href="{LOCAL["mapa"]}" target="_blank" rel="noopener" data-cta="mapa"><span>Ver no mapa</span><svg class="btn__icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>''')
+html = must_replace(html, 'Encontro de empresários do Sertão · 03 e 04/12 · Patos-PB</p>', 'Encontro de empresários do Sertão · 03 e 04/12 · Patos Shopping</p>')
+html = must_replace(html, '<p class="finale__meta" data-reveal>03 e 04 de dezembro de 2026 · Patos-PB</p>',
+                    '<p class="finale__meta" data-reveal>03 e 04 de dezembro de 2026 · Patos Shopping, Patos-PB</p>')
+
 # Hotel parceiro: card depois dos ingressos. Reserva por telefone fixo e e-mail da recepção (o hotel não tem WhatsApp)
 HOTEL = {
     "nome": "Nord Easy Patos",
@@ -508,6 +545,10 @@ faq_new = '''<details class="qa" data-reveal>
         <details class="qa" data-reveal>
           <summary><span>Posso parcelar?</span><span class="qa__icon" aria-hidden="true"></span></summary>
           <div class="qa__a"><p>Pode. O Smart sai em ''' + parcelado(INGRESSOS["smart"]) + ''' e o VIP em ''' + parcelado(INGRESSOS["vip"]) + ''', ou ''' + brl(INGRESSOS["smart"]["price"]) + ''' e ''' + brl(INGRESSOS["vip"]["price"]) + ''' à vista.</p></div>
+        </details>
+        <details class="qa" data-reveal>
+          <summary><span>Onde vai ser o evento?</span><span class="qa__icon" aria-hidden="true"></span></summary>
+          <div class="qa__a"><p>No ''' + LOCAL["nome"] + ''', ''' + LOCAL["ponto"] + '''. O endereço é ''' + LOCAL["endereco"] + '''.</p></div>
         </details>
         <details class="qa" data-reveal>
           <summary><span>Onde posso me hospedar?</span><span class="qa__icon" aria-hidden="true"></span></summary>

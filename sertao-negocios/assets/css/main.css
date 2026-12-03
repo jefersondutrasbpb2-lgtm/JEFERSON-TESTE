@@ -1057,6 +1057,11 @@ button { font: inherit; color: inherit; }
 .sold--dark .sold__bar { height: 10px; background: rgb(255 255 255 / .14); }
 :root.lote-virou { --bar-h: 0px; }
 .lote-virou .topbar, .lote-virou .buy__vira, .lote-virou .dock__vira { display: none; }
+:root.lote-virou:has(.topbar--hoje) { --bar-h: 38px; }
+.lote-virou .topbar--hoje { display: flex; }
+.cd--hoje { align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.cd--hoje .cd__u { background: rgb(9 12 58 / .6); }
+.cd__lbl { margin-left: 4px; font-size: .8rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: rgb(255 255 255 / .75); }
 
 /* ---------- Aviso de cookies do GreatPages: compacto no celular ---------- */
 @media (max-width: 899px) {

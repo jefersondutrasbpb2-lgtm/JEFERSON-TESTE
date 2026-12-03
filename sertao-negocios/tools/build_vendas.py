@@ -33,7 +33,7 @@ LOTE_STATUS = "últimos ingressos" if ULTIMOS else "disponível"
 VIRADA = None
 VIRADA_DIA, VIRADA_DATA, VIRADA_HORA = "", "", ""
 # Percentual de ingressos vendidos (informado pela organização). None tira a barra da página
-VENDIDOS_PCT = 92
+VENDIDOS_PCT = 99
 # A partir de 85% vendidos a página entra em "quase esgotado": faixa no topo, bloco grande na seção de ingressos,
 # selos "últimos lugares" e a barra do celular com o percentual
 ESGOTANDO = bool(VENDIDOS_PCT and VENDIDOS_PCT >= 85)

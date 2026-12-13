@@ -225,6 +225,12 @@ export default function ContatoPage() {
                     publicadas com autorização expressa dos responsáveis. Mapas e vídeos de terceiros (Google Maps e
                     YouTube) são carregados apenas quando você solicita.
                   </p>
+                  <p>
+                    Para entender como o site é usado e melhorá-lo, usamos o Google Analytics (por meio do Google Tag
+                    Manager), que coleta estatísticas de visitas, como páginas vistas, tipo de aparelho e região
+                    aproximada, e pode usar cookies. Essas estatísticas não identificam você pelo nome. Você pode
+                    bloquear esses cookies nas configurações do seu navegador.
+                  </p>
                 </>
               ),
               en: (
@@ -244,6 +250,12 @@ export default function ContatoPage() {
                     the express consent of their parents or guardians. Third-party maps and videos (Google Maps and
                     YouTube) load only when you ask for them.
                   </p>
+                  <p>
+                    To understand how the site is used and improve it, we use Google Analytics (through Google Tag
+                    Manager), which collects visit statistics such as pages viewed, device type and approximate region,
+                    and may use cookies. These statistics do not identify you by name. You can block these cookies in
+                    your browser settings.
+                  </p>
                 </>
               ),
               es: (
@@ -262,6 +274,12 @@ export default function ContatoPage() {
                     Las imágenes de niños y adolescentes, incluso de las actividades del proyecto O Bom Samaritano, solo se
                     publican con autorización expresa de sus padres o tutores. Los mapas y videos de terceros (Google Maps y
                     YouTube) se cargan solo cuando lo solicitas.
+                  </p>
+                  <p>
+                    Para entender cómo se usa el sitio y mejorarlo, utilizamos Google Analytics (mediante Google Tag
+                    Manager), que recoge estadísticas de visitas, como páginas vistas, tipo de dispositivo y región
+                    aproximada, y puede usar cookies. Estas estadísticas no te identifican por tu nombre. Puedes bloquear
+                    estas cookies en la configuración de tu navegador.
                   </p>
                 </>
               ),

@@ -48,6 +48,9 @@ jobs:
       - name: Conferir tipos
         run: npm run typecheck
 
+      - name: Testar a Escala do Louvor
+        run: node --test web/escala-louvor/engine.test.js
+
       - name: Montar o site
         run: npm run build
         env:

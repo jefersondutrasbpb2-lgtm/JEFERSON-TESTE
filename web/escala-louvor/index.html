@@ -158,6 +158,8 @@
     min-height: 100vh; min-height: 100dvh; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
   }
   [hidden] { display: none !important; }
+  @media (min-width: 760px) { .painel-inicio > .largo-2 { order: -1; } } /* no computador o próximo culto abre o painel; no celular, o que pede ação */
+  @media (max-width: 759px) { .so-largo { display: none !important; } }
   main { overflow-x: clip; } /* fileiras com rolagem lateral não empurram a página */
   button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
   button { cursor: pointer; }
@@ -476,6 +478,8 @@
   .resumo { display: flex; gap: var(--e-2); flex-wrap: wrap; align-items: center; padding: var(--e-3) var(--e-4); border-top: 1px solid var(--line); }
   .resumo .btn.primario, .resumo .btn.zap { flex: 1 1 200px; }
   .resumo > * { min-width: 0; }
+  .resumo > .btn:not(.primario):not(.zap) { flex: 1 1 auto; }
+  @media (max-width: 759px) { .resumo .btn.primario, .resumo .btn.zap { flex-basis: 100%; } }
   @media (min-width: 760px) { .resumo .btn.primario, .resumo .btn.zap { flex: 0 0 auto; } }
 
   .dias { display: grid; gap: var(--e-5); align-items: start; }

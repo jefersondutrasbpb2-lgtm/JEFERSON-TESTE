@@ -28,6 +28,7 @@
     { id: "meu", nome: "Início", icone: "inicio" },
     { id: "servir", nome: "Escala", icone: "escala" },
     { id: "mais", nome: "Mais", icone: "menu" },
+    { id: "historico", nome: "Histórico", icone: "relogio" },
   ];
   const NAV_INTEGRANTE = [["meu", "Início", "inicio"], ["disponibilidade", "Disponível", "certo"], ["servir", "Escala", "escala"], ["musicas", "Músicas", "musica"], ["mais", "Mais", "menu"]];
   const NAV_LATERAL = ["inicio", "escala", "agenda", "disponibilidade", "musicas", "equipe"];
@@ -232,6 +233,36 @@
     if (!E.soQuemPode(state)) return "";
     const n = esc.cultos.filter((c) => !E.liderDe(esc, c)).reduce((t, c) => t + c.equipe.filter((v) => !v.pessoaId).length, 0);
     return n ? ` ${n} ${n === 1 ? "vaga ficou vazia" : "vagas ficaram vazias"}: só entra quem marcou "posso" no dia.` : "";
+  }
+
+  /** Depois de gerar: o que saiu, o que ficou vazio e o que fazer agora (conferir, publicar ou desfazer). */
+  function resumoGerada(esc) {
+    const principais = esc.cultos.filter((c) => !E.liderDe(esc, c));
+    const vagas = principais.flatMap((c) => c.equipe);
+    const cheias = vagas.filter((v) => v.pessoaId).length;
+    const musicas = principais.flatMap((c) => c.musicas);
+    const comMusica = musicas.filter((m) => m.id).length;
+    const vezes = {};
+    for (const v of vagas) if (v.pessoaId) vezes[v.pessoaId] = (vezes[v.pessoaId] || 0) + 1;
+    const n = Object.values(vezes);
+    const item = (ic, titulo, sub) => h("li", {}, h("div", { class: "linha" }, h("span", { class: "icone-linha", "aria-hidden": "true" }, icone(ic)),
+      h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, titulo), h("span", { class: "sub" }, sub))));
+    painel({
+      titulo: "Escala gerada",
+      sub: `${E.formatarPeriodo(esc.inicio, esc.fim)} · ${esc.cultos.length} cultos. Confira antes de publicar: a equipe só vê depois de publicada.`,
+      corpo: [
+        h("ul", { class: "lista cartao" },
+          item("pessoas", `${cheias} de ${vagas.length} vagas preenchidas`, E.soQuemPode(state) ? "Só entrou quem marcou \"posso\" no dia. Ninguém foi escalado em dia que marcou \"não posso\"." : "Distribuídas entre quem faz cada função."),
+          n.length ? item("certo", `${Object.keys(vezes).length} pessoas na escala`, Math.min(...n) === Math.max(...n) ? `Cada uma serve ${n[0]} ${n[0] === 1 ? "vez" : "vezes"}.` : `Cada pessoa serve de ${Math.min(...n)} a ${Math.max(...n)} vezes.`) : null,
+          item("musica", `${comMusica} de ${musicas.length} músicas escolhidas`, "Seguindo a liturgia e o tempo sem tocar cada música.")),
+        vagas.length > cheias ? h("p", { class: "faixa alerta" }, icone("alerta"), `${vagas.length - cheias} ${vagas.length - cheias === 1 ? "vaga ficou" : "vagas ficaram"} sem ninguém: ninguém dessa função marcou "posso". Toque na vaga, na escala, para escolher alguém e confirmar pelo WhatsApp.`) : null,
+      ],
+      rodape: (fechar) => [
+        h("button", { class: "btn", onclick: () => { fechar(); comDesfazer("Escala desfeita.", () => { state.escalas = state.escalas.filter((e) => e.id !== esc.id); garantirEscalaAtual(); }); } }, icone("esq"), "Desfazer"),
+        h("button", { class: "btn tonal", onclick: () => fechar() }, "Conferir"),
+        h("button", { class: "btn primario", onclick: () => { fechar(); publicarEscala(esc); } }, icone("enviar"), "Publicar")],
+      foco: "footer .btn.tonal",
+    });
   }
 
   function comDesfazer(msg, fn) {
@@ -633,7 +664,7 @@
 
   function render() {
     const integ = modoIntegrante();
-    if (integ && ["inicio", "escala", "agenda", "equipe", "ajustes"].includes(ui.tela)) ui.tela = ui.tela === "escala" ? "servir" : ui.tela === "ajustes" ? "mais" : "meu";
+    if (integ && ["inicio", "escala", "agenda", "equipe", "ajustes", "historico"].includes(ui.tela)) ui.tela = ui.tela === "escala" ? "servir" : ui.tela === "ajustes" ? "mais" : "meu";
     if (!integ && ["meu", "servir"].includes(ui.tela)) ui.tela = "inicio";
     const semNav = ui.tela === "louvores" || (!integ && ui.tela === "disponibilidade");
     document.body.classList.toggle("sem-nav", semNav);
@@ -652,7 +683,7 @@
     document.getElementById("hoje-lateral").textContent = E.formatarData(hoje(), "longa");
     document.getElementById("topo-titulo").replaceChildren(h("b", {}, nomeTela(ui.tela)), igreja ? ` · ${igreja}` : "");
     document.title = `${nomeTela(ui.tela)} · Escala do Louvor`;
-    const telas = { meu: telaMeu, servir: telaServir, mais: telaMais, inicio: telaInicio, escala: telaEscala, agenda: telaAgenda, disponibilidade: telaDisponibilidade, musicas: telaMusicas, equipe: telaEquipe, ajustes: telaAjustes, louvores: telaLouvores, guia: telaGuia };
+    const telas = { meu: telaMeu, servir: telaServir, mais: telaMais, historico: telaHistorico, inicio: telaInicio, escala: telaEscala, agenda: telaAgenda, disponibilidade: telaDisponibilidade, musicas: telaMusicas, equipe: telaEquipe, ajustes: telaAjustes, louvores: telaLouvores, guia: telaGuia };
     lembrarAberta();
     const novaTela = ui.ultimaTela !== ui.tela;
     ui.ultimaTela = ui.tela;
@@ -1516,7 +1547,8 @@
           ui.tela = "escala";
           mudou(() => { state.escalas.push(esc); ui.escalaId = esc.id; state.pedido = null; });
           window.scrollTo({ top: 0 });
-          avisar(f.modo === "zero" ? `Escala criada com ${esc.cultos.length} cultos vazios. Toque em cada vaga para escolher.` : `Escala criada com ${esc.cultos.length} cultos.${avisoVazias(esc)}`);
+          if (f.modo === "zero") avisar(`Escala criada com ${esc.cultos.length} cultos vazios. Toque em cada vaga para escolher.`);
+          else resumoGerada(esc);
         },
       }, "Gerar escala")],
       foco: ".segmentado button",
@@ -2076,6 +2108,7 @@
           linha("Equipe", `${state.pessoas.filter((p) => p.ativo !== false).length} pessoas · funções e datas fora`, () => irPara("equipe"), "pessoas"),
           linha("Minha disponibilidade", "Marcar os dias em que posso servir", () => irPara("disponibilidade"), "certo"),
           linha("Ver como integrante", "O app do jeito que a equipe vê", () => { ui.comoIntegrante = true; irPara("meu"); }, "pessoa"),
+          linha("Histórico", "Quem serviu e o que foi cantado", () => irPara("historico"), "relogio"),
           linha("Ajustes", "Cultos da semana, regras, lixeira e cópias de segurança", () => irPara("ajustes"), "ajustes"),
           servidor && servidor.user.sair ? linha("Sair da liderança", "Este aparelho deixa de editar", sairLideranca, "seta") : null]
         : ui.coordena
@@ -2083,6 +2116,42 @@
           : servidor && servidor.user.entrar ? linha("Entrar como liderança", "Para quem organiza a escala (com PIN)", entrarLideranca, "ajustes") : null),
       h("section", {}, h("h2", { class: "rotulo" }, "Aparência"),
         h("div", { class: "segmentado pilha", role: "group", "aria-label": "Tema" }, opcaoTema("auto", "Automático", "auto"), opcaoTema("light", "Claro", "sol"), opcaoTema("dark", "Escuro", "lua"))));
+  }
+
+  /** Histórico: quantas vezes cada pessoa serviu e o que foi cantado em cada culto que já passou. */
+  function telaHistorico() {
+    const dias = Number(ui.histDias) || 90;
+    const desde = E.somarDias(hoje(), -dias);
+    const cultos = [];
+    for (const e of state.escalas) for (const c of e.cultos) {
+      if (c.data >= hoje() || c.data < desde || E.liderDe(e, c)) continue;
+      cultos.push(c);
+    }
+    cultos.sort((a, b) => `${b.data}${b.hora || ""}`.localeCompare(`${a.data}${a.hora || ""}`));
+    const vezes = {};
+    for (const c of cultos) for (const id of new Set((c.equipe || []).map((v) => v.pessoaId).filter(Boolean))) vezes[id] = (vezes[id] || 0) + 1;
+    const ranking = state.pessoas.filter((p) => p.ativo !== false).map((p) => ({ p, n: vezes[p.id] || 0 })).sort((a, b) => b.n - a.n || a.p.nome.localeCompare(b.p.nome, "pt-BR"));
+    const max = Math.max(1, ...ranking.map((x) => x.n));
+    const periodo = (n, t) => h("button", { "aria-pressed": String(dias === n), onclick: () => { ui.histDias = n; render(); } }, t);
+    return h("div", { class: "tela" },
+      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Histórico"), h("p", { class: "muted" }, "Quem serviu e o que foi cantado nos cultos que já passaram."))),
+      h("div", { class: "segmentado", role: "group", "aria-label": "Período" }, periodo(30, "30 dias"), periodo(90, "90 dias"), periodo(365, "1 ano")),
+      h("section", { class: "cartao" },
+        h("div", { class: "cartao-cab" }, h("h2", {}, icone("pessoas"), "Quantas vezes cada um serviu")),
+        h("ul", { class: "lista recuo-topo-2" }, ranking.map(({ p, n }) => h("li", {}, h("div", { class: "linha" }, avatar(p),
+          h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, p.nome),
+            h("span", { class: "barra-hist", "aria-hidden": "true" }, h("i", { style: `width:${Math.round((n / max) * 100)}%` }))),
+          h("b", { class: "num" }, n ? `${n}×` : "—")))))),
+      h("section", { class: "cartao" },
+        h("div", { class: "cartao-cab" }, h("h2", {}, icone("musica"), `Cultos (${cultos.length})`)),
+        cultos.length ? h("ul", { class: "lista recuo-topo-2" }, cultos.map((c) => {
+          const nomes = [...new Set((c.equipe || []).map((v) => (porId(state.pessoas, v.pessoaId) || {}).nome).filter(Boolean))];
+          const mus = (c.musicas || []).map((v) => porId(state.musicas, v.id)).filter(Boolean).map((m) => E.rotuloMusica(m));
+          return h("li", {}, h("div", { class: "linha" }, h("span", { class: "disp-data" }, h("small", {}, E.DIAS_CURTOS[E.parseData(c.data).getDay()]), h("b", {}, String(E.parseData(c.data).getDate())), h("small", {}, E.MESES[E.parseData(c.data).getMonth()].slice(0, 3))),
+            h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, `${c.nome}${c.hora ? ` · ${c.hora}` : ""}`),
+              h("span", { class: "sub" }, nomes.join(", ") || "Sem equipe registrada"),
+              mus.length ? h("span", { class: "sub" }, icone("musica"), " ", mus.join(" · ")) : null)));
+        })) : h("div", { class: "secao" }, h("p", { class: "muted" }, "Nenhum culto nesse período."))));
   }
 
   /** Cultos das escalas publicadas, de hoje em diante, em que a pessoa serve. */
@@ -2239,7 +2308,7 @@
       celulas.push(h("button", {
         type: "button", class: `${itens.length ? "tem" : ""}${iso === hoje() ? " hoje" : ""}`, "aria-pressed": String(iso === ui.agendaDia),
         "aria-label": `${E.formatarData(iso, "longa")}${itens.length ? `: ${itens.map((x) => `${x.nome} às ${x.hora}`).join(", ")}` : ", sem culto"}`,
-        onclick: () => { ui.agendaDia = iso; render(); },
+        onclick: () => { ui.agendaDia = iso; render(); if (celular()) { const d = document.getElementById("agenda-dia"); if (d) d.scrollIntoView({ behavior: "smooth", block: "start" }); } },
       }, String(n), h("span", { class: "pontos", "aria-hidden": "true" }, itens.slice(0, 3).map((x) => h("i", { class: !x.escala ? "sem" : x.solene ? "solene" : null })))));
     }
     const doDia = porData[ui.agendaDia] || [];
@@ -2248,7 +2317,7 @@
       h("section", { class: "cartao" }, cab,
         h("div", { class: "cal" }, h("div", { class: "semana", "aria-hidden": "true" }, E.DIAS_CURTOS.map((d) => h("span", {}, d))), h("div", { class: "grade" }, celulas)),
         h("div", { class: "legenda" }, h("span", {}, h("i"), "Culto com escala"), h("span", {}, h("i", { class: "solene" }), "Culto solene"), h("span", {}, h("i", { class: "sem" }), "Sem escala"))),
-      h("section", { class: "cartao" },
+      h("section", { class: "cartao", id: "agenda-dia", style: "scroll-margin-top: 76px" },
         h("div", { class: "cartao-cab recuo-baixo-3" }, h("h2", {}, icone("relogio"), E.formatarData(ui.agendaDia, "longa"))),
         doDia.length ? h("div", { class: "compromissos" }, doDia.map(compromisso))
           : ui.agendaDia < hoje() ? h("div", { class: "secao sem-recuo-topo" }, h("p", { class: "muted" }, "Este dia já passou. As escalas cumpridas ficam no arquivo."), botaoArquivo())

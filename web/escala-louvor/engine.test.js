@@ -804,3 +804,19 @@ test("domingo: manhã e noite marcadas em separado", () => {
   assert.deepEqual(lida.dias, ["2026-10-25@noite"]);
   assert.deepEqual(lida.nao.sort(), ["2026-10-25@manha", "2026-11-01"]);
 });
+
+test("encontrar substituto: candidatos explicam a ordem", () => {
+  const s = novoEstado();
+  const esc = E.gerarEscala(s, { inicio: "2026-10-25", fim: "2026-11-07", seed: 5 });
+  const ci = esc.cultos.findIndex((c) => !c.acompanha && c.equipe.some((v) => v.pessoaId));
+  const si = esc.cultos[ci].equipe.findIndex((v) => v.pessoaId);
+  const cands = E.candidatosPessoa(s, esc, ci, si);
+  assert.ok(cands.length > 0);
+  for (const c of cands) {
+    assert.ok(Array.isArray(c.motivos) && c.motivos.length > 0, c.pessoa.nome);
+    assert.ok(c.motivos.some((m) => /nesta escala/.test(m)));
+  }
+  // Quem já serve mais vezes nunca vem antes de quem serve menos, entre os livres de restrição e titulares.
+  const livres = cands.filter((c) => !c.bloqueio && !c.apoio);
+  for (let i = 1; i < livres.length; i++) assert.ok(livres[i - 1].score <= livres[i].score);
+});

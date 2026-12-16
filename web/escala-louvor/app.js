@@ -1194,24 +1194,29 @@
   function escolherPessoa(escala, ci, si) {
     const culto = escala.cultos[ci];
     const vaga = culto.equipe[si];
-    const cands = E.candidatosPessoa(state, escala, ci, si);
+    const cands = E.candidatosPessoa(state, escala, ci, si).filter((c) => c.pessoa.id !== vaga.pessoaId);
+    const saindo = porId(state.pessoas, vaga.pessoaId);
+    // O primeiro disponível (titular) é o mais indicado: pode, serviu menos e não serve no culto anterior.
+    const indicado = cands.find((c) => !c.bloqueio && !c.apoio) || null;
     const op = (c) => ({
       c, id: c.pessoa.id, rotulo: c.pessoa.nome,
-      direita: c.vezes ? `${c.vezes}× nesta escala` : "ainda não escalado",
+      direita: c === indicado ? h("span", { class: "selo ok" }, "Mais indicado") : c.vezes ? `${c.vezes}× nesta escala` : "ainda não escalado",
       meta: c.bloqueio ? h("span", { class: "ruim" }, c.bloqueio)
-        : [c.disp === "sim" ? h("span", { class: "texto-ok forte" }, "confirmou que pode") : c.semResposta ? "não respondeu a disponibilidade" : "", c.apoio ? "só apoio nesta função" : ""].filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x])),
+        : c.motivos.map((m) => (m === "marcou que pode" ? h("span", { class: "texto-ok forte" }, m) : m)).flatMap((x, i) => (i ? [" · ", x] : [x])),
     });
     escolher({
-      titulo: E.nomeFuncao(state, vaga.funcao),
-      sub: `${E.formatarData(culto.data, "longa")} · ${culto.nome}`,
+      titulo: saindo ? `Substituir ${saindo.nome}` : E.nomeFuncao(state, vaga.funcao),
+      sub: `${saindo ? `${E.nomeFuncao(state, vaga.funcao)} · ` : ""}${E.formatarData(culto.data, "longa")} · ${culto.nome} ${culto.hora || ""}`.trim(),
       topo: h("div", { class: "pilha pilha-2" },
+        saindo ? h("p", { class: "small muted" }, "Em ordem: quem pode e serviu menos vem primeiro. Só esta vaga muda; o resto da escala fica igual.") : null,
+        saindo && !indicado ? h("p", { class: "faixa alerta small", role: "note" }, "Ninguém desta função marcou que pode neste culto. Dá para escolher alguém da lista com restrição e confirmar com a pessoa pelo WhatsApp.") : null,
         h("div", { class: "barra-painel" },
           h("button", { class: "btn tonal", onclick: () => { fecharAtual(); mudou(() => E.sortearCampo(state, escala, ci, `e:${si}`)); } }, icone("sortear"), "Sortear outra pessoa"),
           h("button", { class: "btn perigo", onclick: () => { fecharAtual(); comDesfazer(`Vaga de ${E.nomeFuncao(state, vaga.funcao).toLowerCase()} tirada do culto.`, () => E.removerVaga(culto, si)); } }, icone("lixo"), "Tirar esta vaga")),
         interruptorFixo(culto, `e:${si}`)),
       atual: vaga.pessoaId,
       grupos: [
-        { titulo: "Disponíveis · quem serviu menos primeiro", itens: cands.filter((c) => !c.bloqueio && !c.apoio).map(op) },
+        { titulo: saindo ? "Podem cobrir a vaga" : "Disponíveis · quem serviu menos primeiro", itens: cands.filter((c) => !c.bloqueio && !c.apoio).map(op) },
         { titulo: "Só apoio", itens: cands.filter((c) => !c.bloqueio && c.apoio).map(op) },
         { titulo: "Com restrição", itens: cands.filter((c) => c.bloqueio).map(op) },
       ],
@@ -1222,8 +1227,20 @@
         { id: "titulares", nome: "Titulares", fn: (o) => !o.c.apoio },
       ] },
       vazio: "Deixar sem ninguém",
-      aoEscolher: (id) => mudou(() => { vaga.pessoaId = id; if (id) fixar(culto, `e:${si}`); }),
+      aoEscolher: (id) => {
+        const antes = vaga.pessoaId;
+        mudou(() => { vaga.pessoaId = id; if (id) fixar(culto, `e:${si}`); });
+        const entrou = porId(state.pessoas, id);
+        if (!entrou || !saindo || antes === id) return;
+        avisar(`${entrou.nome} entrou no lugar de ${saindo.nome}.`, { rotulo: "Avisar no WhatsApp", fazer: () => compartilharTexto(textoSubstituto(culto, vaga, entrou, saindo)) });
+      },
     });
+  }
+
+  /** Mensagem para quem vai cobrir a vaga. */
+  function textoSubstituto(culto, vaga, entrou, saindo) {
+    const nome = entrou.nome.split(" ")[0];
+    return `Olá, ${nome}! 🙏 Você foi escalado(a) como *${E.nomeFuncao(state, vaga.funcao)}* no *${culto.nome}* de ${E.formatarData(culto.data, "longa")}${culto.hora ? ` às ${culto.hora}` : ""}, no lugar de ${saindo.nome}. Pode confirmar?`;
   }
 
   function metaMusica(c) {

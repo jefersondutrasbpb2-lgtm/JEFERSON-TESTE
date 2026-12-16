@@ -484,7 +484,8 @@
 
   /* ---------------------------------------------------------- candidatos */
 
-  function pontuarPessoa(escala, ci, pessoa, usos) {
+  /** O que pesa na escolha de uma pessoa: quantas vezes já serve, se serve no culto anterior ou no mesmo dia. */
+  function detalhesPessoa(escala, ci, pessoa, usos) {
     const culto = escala.cultos[ci];
     const lista = usos.pessoas[pessoa.id] || [];
     const naEscala = lista.filter((u) => u.ref.atual).length;
@@ -492,11 +493,14 @@
     const proprios = escala.cultos.filter((c) => !liderDe(escala, c));
     const pos = proprios.indexOf(culto);
     const anterior = pos > 0 ? proprios[pos - 1] : null;
+    const noAnterior = !!(anterior && serveNoCulto(anterior, pessoa.id));
     const mesmoDia = proprios.some((c) => c !== culto && c.data === culto.data && serveNoCulto(c, pessoa.id));
-    let score = naEscala * 10 + recentes * 1.5;
-    if (anterior && serveNoCulto(anterior, pessoa.id)) score += 6;
-    if (mesmoDia) score += 8;
-    return score;
+    return { naEscala, recentes, noAnterior, mesmoDia };
+  }
+
+  function pontuarPessoa(escala, ci, pessoa, usos) {
+    const d = detalhesPessoa(escala, ci, pessoa, usos);
+    return d.naEscala * 10 + d.recentes * 1.5 + (d.noAnterior ? 6 : 0) + (d.mesmoDia ? 8 : 0);
   }
 
   /**
@@ -523,8 +527,17 @@
         else if (!acumula && culto.equipe.some((s, i) => i !== si && s.pessoaId === p.id)) bloqueio = "já tem outra função neste culto";
         const vezes = (usos.pessoas[p.id] || []).filter((u) => u.ref.atual).length;
         // Quem confirmou que pode vem antes de quem ainda não respondeu.
+        const det = detalhesPessoa(escala, ci, p, usos);
         const score = pontuarPessoa(escala, ci, p, usos) + (apoio ? APOIO : 0) + (semResposta ? 15 : 0);
-        return { pessoa: p, apoio, disp, semResposta, bloqueio, vezes, score };
+        // Motivos em palavras, para quem escolhe entender a ordem.
+        const motivos = [
+          disp === "sim" ? "marcou que pode" : semResposta ? "não respondeu a disponibilidade" : "",
+          vezes ? `serve ${vezes}× nesta escala` : "ainda não serve nesta escala",
+          det.noAnterior ? "serve no culto anterior" : "",
+          det.mesmoDia ? "já serve em outro culto do dia" : "",
+          apoio ? "só apoio nesta função" : "",
+        ].filter(Boolean);
+        return { pessoa: p, apoio, disp, semResposta, bloqueio, vezes, score, motivos };
       })
       .sort((a, b) => (a.bloqueio ? 1 : 0) - (b.bloqueio ? 1 : 0) || a.score - b.score || a.pessoa.nome.localeCompare(b.pessoa.nome));
   }

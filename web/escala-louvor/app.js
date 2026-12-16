@@ -855,11 +855,33 @@
         h("button", { class: "btn primario", onclick: () => abrirCulto(escala, base.id) }, "Abrir na escala", icone("seta"))));
   }
 
+  /** "confirmada" é o valor guardado desde sempre; na tela, chama-se "Publicada". */
+  const publicada = (escala) => escala.status === "confirmada";
+  const seloSituacao = (escala) => h("span", { class: `selo ${publicada(escala) ? "ok" : "neutro"}` }, publicada(escala) ? "Publicada" : "Rascunho");
+
+  /** Publica: a equipe passa a ver a escala. Avisa o que ainda falta resolver antes. */
+  function publicarEscala(escala) {
+    const n = contarAvisos(avisosQueVem(escala)).resolver.length;
+    painel({
+      titulo: "Publicar a escala?",
+      sub: `${E.formatarPeriodo(escala.inicio, escala.fim)} · cada integrante passa a ver no app onde vai servir.`,
+      corpo: n ? h("p", { class: "faixa alerta" }, icone("alerta"), `${n} ${n === 1 ? "ponto ainda está" : "pontos ainda estão"} a resolver. Dá para publicar assim e ajustar depois.`) : h("p", { class: "muted" }, "Nada a resolver. Depois de publicar, ainda dá para trocar pessoas e músicas."),
+      rodape: (fechar) => [
+        h("button", { class: "btn", onclick: () => fechar() }, "Agora não"),
+        h("button", { class: "btn primario", onclick: () => {
+          fechar();
+          mudou(() => { escala.status = "confirmada"; escala.publicadaEm = new Date().toISOString(); });
+          avisar("Escala publicada. A equipe já vê onde vai servir.", { rotulo: "Avisar no WhatsApp", fazer: () => enviarWhatsApp(escala) });
+        } }, icone("enviar"), "Publicar")],
+      foco: "footer .btn.primario",
+    });
+  }
+
   function cartaoVigente(escala, conta, integrantes) {
     const n = conta.resolver.length;
     return h("section", { class: "cartao" },
       h("div", { class: "cartao-cab" }, h("h2", {}, icone("escala"), vigencia(escala)),
-        h("span", { class: `selo ${escala.status === "confirmada" ? "ok" : "neutro"}` }, escala.status === "confirmada" ? "Confirmada" : "Rascunho")),
+        seloSituacao(escala)),
       h("div", { class: "secao junto" },
         h("b", { style: "font-family:var(--f-titulo);font-size:var(--t-xl);letter-spacing:-0.02em" }, E.formatarPeriodo(escala.inicio, escala.fim)),
         integrantes.length ? h("div", { class: "avatares", role: "img", "aria-label": `${integrantes.length} integrantes: ${integrantes.map((p) => p.nome).join(", ")}` }, integrantes.slice(0, 8).map((p) => avatar(p)),
@@ -870,6 +892,7 @@
         h("div", { class: n ? (conta.temErro ? "erro" : "alerta") : "ok" }, h("b", {}, String(n)), h("span", {}, "a resolver"))),
       conta.espera.length ? h("p", { class: "linha-espera" }, icone("relogio"), vagasTexto(conta.espera.length)) : null,
       h("div", { class: "rodape-cartao" },
+        publicada(escala) ? null : h("button", { class: "btn primario", onclick: () => publicarEscala(escala) }, icone("enviar"), "Publicar"),
         h("button", { class: "btn zap cresce", onclick: () => enviarWhatsApp(escala) }, icone("whatsapp"), "Enviar no WhatsApp"),
         h("button", { class: "btn", onclick: () => irPara("escala") }, "Ver escala")));
   }
@@ -897,7 +920,9 @@
     const periodo = pedidoAtual();
     const dias = diasParaMarcar(periodo);
     const ativas = state.pessoas.filter((p) => p.ativo !== false);
-    const resp = ativas.filter((p) => (state.respostas || []).some((r) => r.id === E.idResposta(p.id, periodo.inicio))).length;
+    const respondeu = (p) => (state.respostas || []).some((r) => r.id === E.idResposta(p.id, periodo.inicio));
+    const resp = ativas.filter(respondeu).length;
+    const faltam = ativas.filter((p) => !respondeu(p)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     const pct = ativas.length ? Math.round((resp / ativas.length) * 100) : 0;
     return h("section", { class: "cartao" },
       h("div", { class: "cartao-cab" }, h("h2", {}, icone("agenda"), "Disponibilidade")),
@@ -905,9 +930,11 @@
         h("p", { class: "small muted" }, `Pedido de ${E.formatarPeriodo(periodo.inicio, periodo.fim)}`),
         h("div", { class: "progresso", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": ativas.length, "aria-valuenow": resp, "aria-label": "Respostas" },
           h("div", { class: "barra" }, h("span", { style: `width:${pct}%` })),
-          h("span", { class: "small" }, h("b", {}, `${resp} de ${ativas.length}`), " responderam"))),
+          h("span", { class: "small" }, h("b", {}, `${resp} de ${ativas.length}`), " responderam")),
+        faltam.length ? h("p", { class: "small" }, h("span", { class: "muted" }, "Faltam: "), faltam.map((p) => p.nome.split(" ")[0]).join(", ")) : h("p", { class: "small texto-ok forte" }, "Todos responderam.")),
       h("div", { class: "rodape-cartao" },
-        h("button", { class: "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
+        faltam.length ? h("button", { class: "btn primario", onclick: () => lembrarQuemFalta(periodo, faltam) }, icone("whatsapp"), "Lembrar quem falta") : null,
+        h("button", { class: faltam.length ? "btn tonal" : "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
         h("button", { class: "btn tonal", onclick: () => pedirNoWhatsApp(periodo, dias) }, icone("enviar"), "Pedir no WhatsApp"),
         h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Ver agenda")));
   }
@@ -1008,12 +1035,13 @@
           seta(-1, "esq", "Escala anterior"),
           h("button", { class: "periodo", onclick: trocarEscala, "aria-label": `Escala de ${E.formatarPeriodo(escala.inicio, escala.fim)}. Trocar ou criar outra` },
             h("span", { class: "linha-status" }, h("span", { class: "rotulo" }, vigencia(escala)),
-              h("span", { class: `selo ${escala.status === "confirmada" ? "ok" : "neutro"}` }, escala.status === "confirmada" ? "Confirmada" : "Rascunho")),
+              seloSituacao(escala)),
             h("b", {}, E.formatarPeriodo(escala.inicio, escala.fim), icone("baixo")),
             h("span", { class: "small muted num" }, `${escala.cultos.length} ${escala.cultos.length === 1 ? "culto" : "cultos"} · ${dias.length} ${dias.length === 1 ? "dia" : "dias"} · ${integrantes.length} integrantes`)),
           seta(1, "dir", "Próxima escala"),
           h("button", { class: "btn icone", "aria-label": "Mais opções da escala", onclick: () => opcoesEscala(escala) }, icone("opcoes"))),
         h("div", { class: "resumo" },
+          !cumprida && !publicada(escala) ? h("button", { class: "btn primario", onclick: () => publicarEscala(escala) }, icone("enviar"), "Publicar") : null,
           h("button", { class: "btn zap", onclick: () => enviarWhatsApp(escala) }, icone("whatsapp"), "Enviar no WhatsApp"),
           cumprida ? null : estado)),
       h("div", { class: "barra-dias" },
@@ -1194,24 +1222,29 @@
   function escolherPessoa(escala, ci, si) {
     const culto = escala.cultos[ci];
     const vaga = culto.equipe[si];
-    const cands = E.candidatosPessoa(state, escala, ci, si);
+    const cands = E.candidatosPessoa(state, escala, ci, si).filter((c) => c.pessoa.id !== vaga.pessoaId);
+    const saindo = porId(state.pessoas, vaga.pessoaId);
+    // O primeiro disponível (titular) é o mais indicado: pode, serviu menos e não serve no culto anterior.
+    const indicado = cands.find((c) => !c.bloqueio && !c.apoio) || null;
     const op = (c) => ({
       c, id: c.pessoa.id, rotulo: c.pessoa.nome,
-      direita: c.vezes ? `${c.vezes}× nesta escala` : "ainda não escalado",
+      direita: c === indicado ? h("span", { class: "selo ok" }, "Mais indicado") : c.vezes ? `${c.vezes}× nesta escala` : "ainda não escalado",
       meta: c.bloqueio ? h("span", { class: "ruim" }, c.bloqueio)
-        : [c.disp === "sim" ? h("span", { class: "texto-ok forte" }, "confirmou que pode") : c.semResposta ? "não respondeu a disponibilidade" : "", c.apoio ? "só apoio nesta função" : ""].filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x])),
+        : c.motivos.map((m) => (m === "marcou que pode" ? h("span", { class: "texto-ok forte" }, m) : m)).flatMap((x, i) => (i ? [" · ", x] : [x])),
     });
     escolher({
-      titulo: E.nomeFuncao(state, vaga.funcao),
-      sub: `${E.formatarData(culto.data, "longa")} · ${culto.nome}`,
+      titulo: saindo ? `Substituir ${saindo.nome}` : E.nomeFuncao(state, vaga.funcao),
+      sub: `${saindo ? `${E.nomeFuncao(state, vaga.funcao)} · ` : ""}${E.formatarData(culto.data, "longa")} · ${culto.nome} ${culto.hora || ""}`.trim(),
       topo: h("div", { class: "pilha pilha-2" },
+        saindo ? h("p", { class: "small muted" }, "Em ordem: quem pode e serviu menos vem primeiro. Só esta vaga muda; o resto da escala fica igual.") : null,
+        saindo && !indicado ? h("p", { class: "faixa alerta small", role: "note" }, "Ninguém desta função marcou que pode neste culto. Dá para escolher alguém da lista com restrição e confirmar com a pessoa pelo WhatsApp.") : null,
         h("div", { class: "barra-painel" },
           h("button", { class: "btn tonal", onclick: () => { fecharAtual(); mudou(() => E.sortearCampo(state, escala, ci, `e:${si}`)); } }, icone("sortear"), "Sortear outra pessoa"),
           h("button", { class: "btn perigo", onclick: () => { fecharAtual(); comDesfazer(`Vaga de ${E.nomeFuncao(state, vaga.funcao).toLowerCase()} tirada do culto.`, () => E.removerVaga(culto, si)); } }, icone("lixo"), "Tirar esta vaga")),
         interruptorFixo(culto, `e:${si}`)),
       atual: vaga.pessoaId,
       grupos: [
-        { titulo: "Disponíveis · quem serviu menos primeiro", itens: cands.filter((c) => !c.bloqueio && !c.apoio).map(op) },
+        { titulo: saindo ? "Podem cobrir a vaga" : "Disponíveis · quem serviu menos primeiro", itens: cands.filter((c) => !c.bloqueio && !c.apoio).map(op) },
         { titulo: "Só apoio", itens: cands.filter((c) => !c.bloqueio && c.apoio).map(op) },
         { titulo: "Com restrição", itens: cands.filter((c) => c.bloqueio).map(op) },
       ],
@@ -1222,8 +1255,20 @@
         { id: "titulares", nome: "Titulares", fn: (o) => !o.c.apoio },
       ] },
       vazio: "Deixar sem ninguém",
-      aoEscolher: (id) => mudou(() => { vaga.pessoaId = id; if (id) fixar(culto, `e:${si}`); }),
+      aoEscolher: (id) => {
+        const antes = vaga.pessoaId;
+        mudou(() => { vaga.pessoaId = id; if (id) fixar(culto, `e:${si}`); });
+        const entrou = porId(state.pessoas, id);
+        if (!entrou || !saindo || antes === id) return;
+        avisar(`${entrou.nome} entrou no lugar de ${saindo.nome}.`, { rotulo: "Avisar no WhatsApp", fazer: () => compartilharTexto(textoSubstituto(culto, vaga, entrou, saindo)) });
+      },
     });
+  }
+
+  /** Mensagem para quem vai cobrir a vaga. */
+  function textoSubstituto(culto, vaga, entrou, saindo) {
+    const nome = entrou.nome.split(" ")[0];
+    return `Olá, ${nome}! 🙏 Você foi escalado(a) como *${E.nomeFuncao(state, vaga.funcao)}* no *${culto.nome}* de ${E.formatarData(culto.data, "longa")}${culto.hora ? ` às ${culto.hora}` : ""}, no lugar de ${saindo.nome}. Pode confirmar?`;
   }
 
   function metaMusica(c) {
@@ -1327,6 +1372,7 @@
       sub: `${E.formatarData(culto.data, "longa")}${culto.hora ? ` · ${culto.hora}` : ""}`,
       corpo: [
         h("button", { class: "btn zap largo", onclick: () => { fecharAtual(true); enviarWhatsApp(escala, culto.data); } }, icone("whatsapp"), `Copiar ou enviar só ${[0, 6].includes(E.diaSemana(culto.data)) ? "o" : "a"} ${E.DIAS[E.diaSemana(culto.data)].toLowerCase()} (${E.formatarData(culto.data, "curta")})`),
+        h("button", { class: "btn largo", onclick: () => modoEnsaio(escala, culto, 0) }, icone("livro"), "Modo ensaio: letras em sequência"),
         h("button", { class: "btn tonal largo", onclick: () => { fecharAtual(); mudou(() => E.sortearCulto(state, escala, ci)); avisar("Culto sorteado de novo. O que estava fixado foi mantido."); } }, icone("sortear"), "Sortear este culto de novo"),
         obs.map(({ x, campo }) => h("label", { class: "campo" }, obs.length > 1 ? `Observação · ${x.hora}` : "Observação para a equipe", campo)),
         culto.avulso ? h("button", { class: "btn perigo largo", onclick: () => { fecharAtual(); comDesfazer("Culto extra removido.", () => { escala.cultos.splice(ci, 1); }); } }, icone("lixo"), "Remover este culto extra") : null,
@@ -1340,8 +1386,9 @@
     const itens = [
       h("div", { class: "campo" }, "Situação",
         h("div", { class: "segmentado pilha", role: "group", "aria-label": "Situação da escala" },
-          h("button", { "aria-pressed": String(escala.status !== "confirmada"), onclick: () => { fecharAtual(); mudou(() => { escala.status = "rascunho"; }); } }, "Rascunho"),
-          h("button", { "aria-pressed": String(escala.status === "confirmada"), onclick: () => { fecharAtual(); mudou(() => { escala.status = "confirmada"; }); avisar("Escala confirmada."); } }, "Confirmada"))),
+          h("button", { "aria-pressed": String(!publicada(escala)), onclick: () => { fecharAtual(); mudou(() => { escala.status = "rascunho"; }); avisar("A escala voltou a rascunho: a equipe deixa de vê-la."); } }, "Rascunho"),
+          h("button", { "aria-pressed": String(publicada(escala)), onclick: () => { fecharAtual(); publicarEscala(escala); } }, "Publicada")),
+        h("span", { class: "ajuda" }, "Rascunho: só a liderança vê. Publicada: cada integrante vê onde vai servir.")),
       h("button", {
         class: "btn tonal largo", onclick: () => {
           fecharAtual();
@@ -1375,7 +1422,7 @@
     const erros = cumprida ? 0 : contarAvisos(avisosQueVem(e)).resolver.length;
     const sub = cumprida
       ? `Cumprida · ${e.cultos.length} ${e.cultos.length === 1 ? "culto" : "cultos"}`
-      : `${vigencia(e)} · ${e.status === "confirmada" ? "Confirmada" : "Rascunho"}${erros ? ` · ${erros} a resolver` : ""}`;
+      : `${vigencia(e)} · ${publicada(e) ? "Publicada" : "Rascunho"}${erros ? ` · ${erros} a resolver` : ""}`;
     return h("li", {}, h("button", { class: "linha", "aria-current": String(e.id === ui.escalaId), onclick: () => { fecharAtual(true); ui.escalaId = e.id; irPara("escala"); window.scrollTo({ top: 0 }); } },
       h("span", { class: "avatar", "aria-hidden": "true" }, icone(cumprida ? "arquivo" : "calendario")),
       h("span", {}, h("span", { class: "titulo" }, E.formatarPeriodo(e.inicio, e.fim)), h("br"), h("span", { class: "sub" }, sub)),
@@ -1465,6 +1512,39 @@
    * Culto em dia especial (Natal, aniversário da igreja…), em qualquer data — mesmo fora de qualquer
    * escala em aberto. Entra na escala do período, se houver uma; senão, ganha uma escala só daquele dia.
    */
+  /** Entrada da liderança: o PIN é conferido no servidor e fica guardado neste aparelho. */
+  function entrarLideranca() {
+    const f = { pin: "" };
+    const msg = h("p", { class: "muted", role: "status" });
+    painel({
+      titulo: "Entrar como liderança",
+      sub: "Só quem organiza a escala tem PIN. Os demais marcam a disponibilidade sem PIN.",
+      corpo: h("div", { class: "pilha pilha-4" },
+        h("label", { class: "campo" }, "PIN", h("input", { type: "password", id: "lider-pin", inputmode: "numeric", autocomplete: "current-password", maxlength: 8, oninput: (e) => { f.pin = e.target.value.replace(/\D/g, ""); } })), msg),
+      foco: "#lider-pin",
+      rodape: (fechar) => [h("button", {
+        class: "btn primario", onclick: async () => {
+          if (!/^\d{4,8}$/.test(f.pin)) return erroNoCampo("#lider-pin", "Digite o PIN de 4 a 8 números.");
+          msg.textContent = "Conferindo…";
+          try {
+            const r = await servidor.user.entrar(f.pin);
+            fechar();
+            ui.coordena = true;
+            avisar(r.nome ? `Bem-vindo, ${r.nome}.` : "Pronto.");
+            irPara("inicio");
+          } catch (e) {
+            msg.textContent = e.code === "pin" ? "PIN incorreto." : "Não consegui falar com o servidor. Tente de novo.";
+          }
+        },
+      }, "Entrar")],
+    });
+  }
+
+  function sairLideranca() {
+    if (servidor && servidor.user.sair) servidor.user.sair();
+    location.reload();
+  }
+
   function cultoEspecialNovo() {
     const modelos = state.cultos;
     const f = { data: "", hora: "19:00", nome: "", solene: false, sortear: true, cultoId: (modelos[0] || {}).id };
@@ -1618,8 +1698,10 @@
     if (existente) return { marcas: marcasDe(existente, periodo), trazidas: false };
     const marcas = new Map();
     for (const d of diasParaMarcar(periodo)) {
-      const v = E.disponivelEm(state, pessoaId, d.data);
-      if (v) marcas.set(d.data, v);
+      for (const vaga of d.vagas) {
+        const v = E.disponivelEm(state, pessoaId, d.data, vaga.turno);
+        if (v) marcas.set(vaga.chave, v);
+      }
     }
     return { marcas, trazidas: marcas.size > 0 };
   }
@@ -1629,8 +1711,10 @@
     const marcas = new Map();
     if (!resposta) return marcas;
     for (const d of E.diasDeCulto(state, periodo.inicio, periodo.fim)) {
-      const v = E.estadoNoDia(resposta, d.data);
-      if (v) marcas.set(d.data, v);
+      for (const vaga of d.vagas) {
+        const v = E.estadoNoDia(resposta, d.data, vaga.turno);
+        if (v) marcas.set(vaga.chave, v);
+      }
     }
     return marcas;
   }
@@ -1640,7 +1724,7 @@
   function resumoMarcas(marcas) {
     const sim = comMarca(marcas, "sim").length;
     const nao = comMarca(marcas, "nao").length;
-    if (!sim && !nao) return "nenhum dia marcado";
+    if (!sim && !nao) return "nenhum culto marcado";
     return [sim ? `${sim} posso` : "", nao ? `${nao} não posso` : ""].filter(Boolean).join(" · ");
   }
 
@@ -1681,21 +1765,26 @@
             celulas.push(h("span", { class: "dia-fora", "aria-hidden": "true" }, String(n)));
             continue;
           }
-          const marca = marcas.get(iso);
-          celulas.push(h("button", {
-            type: "button", class: "dia-culto", "data-estado": marca || "",
-            "aria-label": `${E.formatarData(iso, "longa")}, ${dc.cultos.map((c) => `${c.nome} às ${c.hora}`).join(" e ")}: ${TEXTO_MARCA[marca]}. Toque para mudar.`,
-            onclick: () => {
-              const proxima = PROXIMA_MARCA[marca];
-              if (proxima) marcas.set(iso, proxima);
-              else marcas.delete(iso);
-              desenhar();
-              const botao = caixa.querySelector(`[data-dia="${iso}"]`);
-              if (botao) botao.focus();
-              if (aoMudar) aoMudar();
-            },
-            "data-dia": iso,
-          }, h("b", {}, String(n)), h("small", {}, dc.cultos.map((c) => horaCurta(c.hora)).join(" ")), marca === "sim" ? icone("ok") : marca === "nao" ? icone("fechar") : null));
+          // Dia com culto de manhã e de noite: dois botões, um por turno.
+          const botoes = dc.vagas.map((vaga, i) => {
+            const marca = marcas.get(vaga.chave);
+            const turno = vaga.turno ? ` (${vaga.turno === "manha" ? "manhã" : "noite"})` : "";
+            return h("button", {
+              type: "button", class: vaga.turno ? "dia-culto meio" : "dia-culto", "data-estado": marca || "",
+              "aria-label": `${E.formatarData(iso, "longa")}${turno}, ${vaga.cultos.map((c) => `${c.nome} às ${c.hora}`).join(" e ")}: ${TEXTO_MARCA[marca]}. Toque para mudar.`,
+              onclick: () => {
+                const proxima = PROXIMA_MARCA[marca];
+                if (proxima) marcas.set(vaga.chave, proxima);
+                else marcas.delete(vaga.chave);
+                desenhar();
+                const botao = caixa.querySelector(`[data-dia="${vaga.chave}"]`);
+                if (botao) botao.focus();
+                if (aoMudar) aoMudar();
+              },
+              "data-dia": vaga.chave,
+            }, vaga.turno ? null : h("b", {}, String(n)), h("small", {}, vaga.cultos.map((c) => horaCurta(c.hora)).join(" ")), marca === "sim" ? icone("ok") : marca === "nao" ? icone("fechar") : null);
+          });
+          celulas.push(botoes.length > 1 ? h("div", { class: "dia-turnos", role: "group", "aria-label": E.formatarData(iso, "longa") }, h("b", { "aria-hidden": "true" }, String(n)), ...botoes) : botoes[0]);
         }
         return h("div", { class: "mes" },
           h("h3", {}, `${E.MESES[mes][0].toUpperCase()}${E.MESES[mes].slice(1)} de ${ano}`),
@@ -1704,7 +1793,7 @@
       }));
     };
     desenhar();
-    const marcarTodos = (v) => { dias.forEach((d) => marcas.set(d.data, v)); desenhar(); if (aoMudar) aoMudar(); };
+    const marcarTodos = (v) => { dias.forEach((d) => d.vagas.forEach((x) => marcas.set(x.chave, v))); desenhar(); if (aoMudar) aoMudar(); };
     const limpar = () => { marcas.clear(); desenhar(); if (aoMudar) aoMudar(); };
     const botoes = (quem) => h("div", { class: "acoes" },
       h("button", { class: "btn tonal", onclick: () => marcarTodos("sim") }, icone("ok"), `${quem} em todos`),
@@ -1759,7 +1848,8 @@
     let pessoaId = ui.respostaPessoa;
     if (!pessoaId) { try { pessoaId = localStorage.getItem(CHAVE_PESSOA); } catch (e) { /* sem armazenamento */ } }
     const pessoa = porId(state.pessoas, pessoaId);
-    const voltar = ui.coordena ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app") : null;
+    const voltar = ui.coordena ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app")
+      : servidor && servidor.user.entrar ? h("button", { class: "btn texto", onclick: entrarLideranca }, "Sou da liderança") : null;
     if (!pessoa) {
       const ativas = state.pessoas.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       return h("div", { class: "tela" },
@@ -1780,9 +1870,9 @@
     const contagem = h("span", {});
     const cal = calendario(periodo, rascunho.marcas, () => atualizar());
     const atualizar = () => {
-      const faltam = cal.dias.filter((d) => !rascunho.marcas.has(d.data)).length;
+      const faltam = cal.dias.flatMap((d) => d.vagas).filter((x) => !rascunho.marcas.has(x.chave)).length;
       contagem.textContent = rascunho.marcas.size ? `Enviar · ${resumoMarcas(rascunho.marcas)}` : "Enviar";
-      aviso.textContent = faltam && rascunho.marcas.size ? `${faltam} ${faltam === 1 ? "dia ficou" : "dias ficaram"} sem marcar.` : "";
+      aviso.textContent = faltam && rascunho.marcas.size ? `${faltam} ${faltam === 1 ? "culto ficou" : "cultos ficaram"} sem marcar.` : "";
     };
     const aviso = h("p", { class: "small muted", "aria-live": "polite" });
     atualizar();
@@ -1792,14 +1882,64 @@
         h("div", { class: "acoes" }, h("button", { class: "btn texto", onclick: () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } render(); } }, "Não sou eu"), voltar)),
       existente ? h("p", { class: "selo ok a-esquerda selo-grande" }, `Você respondeu em ${E.formatarData(existente.em.slice(0, 10), "curta")}. Pode mudar e enviar de novo.`)
         : rascunho.trazidas ? h("p", { class: "selo neutro a-esquerda selo-grande selo-texto" }, "Já trouxemos o que você marcou antes para alguns destes dias. Confira e envie.") : null,
+      ondeServe(pessoa),
       h("section", { class: "cartao secao" },
-        h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. Só os dias com culto aparecem para marcar."),
+        h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. No domingo, a manhã e a noite se marcam separadas."),
         legendaMarcas(),
         cal.el,
         cal.botoes("Posso"),
         aviso,
         h("label", { class: "campo" }, "Recado para o coordenador (opcional)", h("textarea", { id: "disp-obs", rows: 2, value: rascunho.obs, placeholder: "Ex.: no dia 01/11 só posso à noite", oninput: (e) => { rascunho.obs = e.target.value; } }))),
       h("div", { class: "barra-envio" }, h("button", { class: "btn primario largo", onclick: () => enviarResposta(pessoa, periodo, rascunho) }, icone("enviar"), contagem)));
+  }
+
+  /** Cultos das escalas publicadas, de hoje em diante, em que a pessoa serve. */
+  function cultosDaPessoa(pessoaId) {
+    const lista = [];
+    for (const e of state.escalas) {
+      if (!publicada(e)) continue;
+      for (const c of e.cultos) {
+        if (c.data < hoje()) continue;
+        const funcoes = (c.equipe || []).filter((v) => v.pessoaId === pessoaId).map((v) => E.nomeFuncao(state, v.funcao));
+        if (funcoes.length) lista.push({ escala: e, culto: c, funcoes: [...new Set(funcoes)] });
+      }
+    }
+    return lista.sort((a, b) => `${a.culto.data}${a.culto.hora || ""}`.localeCompare(`${b.culto.data}${b.culto.hora || ""}`));
+  }
+
+  /** Para o integrante: onde vai servir (só escalas publicadas), sem nada para editar. */
+  function ondeServe(pessoa) {
+    const lista = cultosDaPessoa(pessoa.id);
+    if (!lista.length) return null;
+    return h("section", { class: "cartao secao" },
+      h("h2", { class: "texto-lg" }, "Onde você serve"),
+      h("ul", { class: "lista" }, lista.slice(0, 8).map((x) => h("li", {}, h("button", { class: "linha", onclick: () => verCultoLeitura(x.escala, x.culto) },
+        h("span", { class: "encolhe" }, h("span", { class: "t" }, `${E.formatarData(x.culto.data, "dia")} · ${x.culto.hora || ""}`), h("br"),
+          h("span", { class: "s small muted" }, `${x.culto.nome} · ${x.funcoes.join(" e ")}`)),
+        icone("dir"))))));
+  }
+
+  /** Culto em modo leitura: equipe por função e músicas, com letra e vídeo quando houver. */
+  function verCultoLeitura(escala, culto) {
+    const fonte = E.liderDe(escala, culto) || culto;
+    const equipe = E.equipePorFuncao(fonte).map((g) => h("li", {}, h("div", { class: "linha" },
+      h("span", { class: "encolhe" }, h("span", { class: "t" }, E.nomeFuncao(state, g.funcao)), h("br"),
+        h("span", { class: "s small muted" }, g.vagas.map((v) => (porId(state.pessoas, v.pessoaId) || {}).nome || "a definir").join(", "))))));
+    const musicas = (fonte.musicas || []).map((m, k) => {
+      const mu = porId(state.musicas, m.id);
+      const momento = E.momentoDaMusica(fonte, k);
+      return h("li", {}, h("div", { class: "linha" },
+        h("span", { class: "encolhe" }, momento && momento.nome ? h("span", { class: "s small muted" }, momento.nome) : null, momento && momento.nome ? h("br") : null,
+          h("span", { class: "t" }, mu ? E.rotuloMusica(mu) : "a definir")),
+        mu && mu.link ? h("a", { class: "btn texto", href: mu.link, target: "_blank", rel: "noopener" }, icone("play"), "Ouvir") : null));
+    });
+    painel({
+      titulo: culto.nome,
+      sub: `${E.formatarData(culto.data, "longa")}${culto.hora ? ` · ${culto.hora}` : ""}`,
+      corpo: [h("h3", { class: "rotulo" }, "Equipe"), h("ul", { class: "lista cartao" }, equipe),
+        h("h3", { class: "rotulo" }, "Músicas"), h("ul", { class: "lista cartao" }, musicas)],
+      rodape: () => [h("button", { class: "btn primario", onclick: () => modoEnsaio(escala, culto, 0) }, icone("livro"), "Modo ensaio")],
+    });
   }
 
   async function enviarResposta(pessoa, periodo, rascunho) {
@@ -2067,6 +2207,26 @@
     });
   }
 
+  /** Lembrete só para quem ainda não respondeu, pronto para o grupo ou para mandar a cada um. */
+  function lembrarQuemFalta(periodo, faltam) {
+    const link = (state.igreja && state.igreja.link) || "";
+    const texto = [
+      `🙏 *Disponibilidade do louvor* · _${E.formatarPeriodo(periodo.inicio, periodo.fim)}_`,
+      "",
+      `Ainda falta marcar: ${faltam.map((p) => p.nome).join(", ")}.`,
+      "Quem não marcar um dia não entra na escala nele.",
+      link ? `É rapidinho: ${link}#disponibilidade` : "Respondam aqui com os dias em que podem e os que não podem.",
+    ].join("\n");
+    const pre = h("pre", { class: "texto" }, texto);
+    painel({
+      titulo: `Lembrar ${faltam.length} ${faltam.length === 1 ? "pessoa" : "pessoas"}`,
+      sub: "Mensagem só com quem ainda não respondeu.",
+      corpo: pre,
+      rodape: () => [h("button", { class: "btn" , onclick: () => copiar(texto, pre) }, icone("copiar"), "Copiar"), h("button", { class: "btn zap", onclick: () => compartilharTexto(texto, pre) }, icone("whatsapp"), "Enviar")],
+      foco: "footer .btn.zap",
+    });
+  }
+
   function pedirNoWhatsApp(periodo, dias) {
     const igreja = (state.igreja && state.igreja.nome) || "";
     const link = (state.igreja && state.igreja.link) || "";
@@ -2239,10 +2399,13 @@
         recentes: (a, b) => String(uso(b).ultima || "").localeCompare(String(uso(a).ultima || "")) || padrao(a, b),
         mais: (a, b) => uso(b).dias90.size - uso(a).dias90.size || padrao(a, b),
       };
-      const itens = state.musicas
-        .filter((m) => f.fn(m) && fu.fn(uso(m)) && (!ui.tema || E.hinoNoAssunto(m, ui.tema)))
-        .filter((m) => !q || E.normalizar(`${m.numero} ${m.titulo} ${m.autor} ${assuntoDe(m)}`).includes(q))
-        .sort(ORDENS[ui.ordemMusicas] || padrao);
+      const base = state.musicas.filter((m) => f.fn(m) && fu.fn(uso(m)) && (!ui.tema || E.hinoNoAssunto(m, ui.tema)));
+      // Primeiro o que bate no número, título, autor ou assunto; depois o que só bate na letra (com o trecho).
+      const qq = paraBusca(ui.busca);
+      const noTitulo = base.filter((m) => !q || E.normalizar(`${m.numero} ${m.titulo} ${m.autor} ${assuntoDe(m)}`).includes(q) || (qq && paraBusca(`${m.numero} ${m.titulo}`).includes(qq))).sort(ORDENS[ui.ordemMusicas] || padrao);
+      const trechos = new Map();
+      const naLetra = qq.length >= 4 ? base.filter((m) => !noTitulo.includes(m) && (() => { const t = trechoDaLetra(m, qq); if (t) trechos.set(m.id, t); return !!t; })()).sort(ORDENS[ui.ordemMusicas] || padrao) : [];
+      const itens = noTitulo.concat(naLetra);
       contagem.textContent = `${itens.length} de ${state.musicas.length} músicas`;
       lista.replaceChildren(itens.length ? h("ul", { class: "lista" }, itens.map((m) => {
         const u = usos[m.id] || {};
@@ -2257,6 +2420,7 @@
             h("span", {},
               h("span", { class: "titulo" }, m.titulo || `Salmos e Hinos nº ${m.numero}`), m.ativo === false ? h("span", { class: "selo neutro", style: "margin-left:var(--e-15)" }, "Fora do rodízio") : null, h("br"),
               h("span", { class: "sub" }, [assuntoDe(m), m.autor, m.tom ? `tom ${m.tom}` : "", outras || (destaques.length ? "" : temas || (assuntoDe(m) ? "" : "sem etiquetas")), quando].filter(Boolean).join(" · ")),
+              trechos.has(m.id) ? [h("br"), h("span", { class: "sub trecho-letra" }, icone("livro"), `“${trechos.get(m.id)}”`)] : null,
               destaques.length ? h("span", { class: "etiquetas" }, destaques.map((t) => h("span", { class: "selo info" }, E.nomeTag(state, t)))) : null),
             E.aptaSolene(state, m) ? h("span", { class: "selo solene", title: "Segue a orientação do culto solene" }, "Solene") : h("span")),
           h("span", { style: "display:flex;margin-right:var(--e-2)" },
@@ -2275,7 +2439,7 @@
           h("button", { class: "btn", onclick: compartilharLouvores }, icone("compartilhar"), "Compartilhar louvores"),
           h("button", { class: "btn", onclick: importarMusicas }, icone("importar"), "Importar"),
           h("button", { class: "btn primario", onclick: () => editarMusica(null) }, icone("mais"), "Música"))),
-      h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Buscar por título ou número", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),
+      h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Número, título ou trecho da letra", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar por tipo" }, FILTROS.map((f) => h("button", { class: "chip", "aria-pressed": String(ui.filtro === f.id), onclick: () => { ui.filtro = f.id; render(); } }, f.nome, h("span", { class: "conta" }, String(state.musicas.filter(f.fn).length))))),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar pelo uso" }, FILTROS_USO.slice(1).map((f) => {
         const conta = state.musicas.filter((m) => (FILTROS.find((x) => x.id === ui.filtro) || FILTROS[0]).fn(m) && f.fn(usos[m.id] || SEM_USO)).length;
@@ -2508,7 +2672,7 @@
 
       secao("Selos e filtros", null,
         exemplo(".selo", "estado curto: ok · alerta · erro · neutro · info · solene",
-          h("span", { class: "selo ok" }, "Confirmada"), h("span", { class: "selo alerta" }, "Aviso"), h("span", { class: "selo erro" }, "2 a resolver"),
+          h("span", { class: "selo ok" }, "Publicada"), h("span", { class: "selo alerta" }, "Aviso"), h("span", { class: "selo erro" }, "2 a resolver"),
           h("span", { class: "selo neutro" }, "Rascunho"), h("span", { class: "selo info" }, "Hoje"), h("span", { class: "selo solene" }, "Culto solene")),
         exemplo(".selo.funcao-selo", "função, com o ícone do instrumento", ...["vocal", "violao", "teclado"].map((f) => h("span", { class: "selo funcao-selo", "data-funcao": visualDaFuncao(f).cor }, icone(visualDaFuncao(f).icone), E.nomeFuncao(state, f) || f))),
         exemplo(".chip", "filtro; aria-pressed marca o ativo", h("button", { class: "chip", "aria-pressed": "true" }, "Todos", h("span", { class: "conta" }, "93")), h("button", { class: "chip", "aria-pressed": "false" }, "Tocados", h("span", { class: "conta" }, "12")), h("span", { class: "chip apoio" }, "Violão · apoio")),
@@ -2559,7 +2723,85 @@
     const t = E.temaDoHino(m);
     return t ? t.nome : "";
   }
-  const letraDe = (m) => (m && m.tipo === "hino" && window.EscalaLetras ? window.EscalaLetras[String(m.numero)] || null : null);
+  const letraDe = (m) => (!m ? null : m.letra ? m.letra : m.tipo === "hino" && window.EscalaLetras ? window.EscalaLetras[String(m.numero)] || null : null);
+
+  const CHAVE_FONTE = "escala-louvor:fonte-ensaio";
+
+  /**
+   * Modo ensaio: as músicas do culto em sequência, letra grande em fundo escuro, A−/A+ (lembrado neste
+   * aparelho), anterior e próxima (também pelas setas do teclado).
+   */
+  async function modoEnsaio(escala, culto, inicio) {
+    const fonte = E.liderDe(escala, culto) || culto;
+    const itens = (fonte.musicas || []).map((m, k) => ({ m: porId(state.musicas, m.id), momento: E.momentoDaMusica(fonte, k) })).filter((x) => x.m);
+    if (!itens.length) return avisar("Este culto ainda não tem músicas.");
+    if (itens.some((x) => x.m.tipo === "hino")) { try { await carregarLetras(); } catch (e) { /* mostra sem letra */ } }
+    let i = Math.min(Math.max(0, inicio || 0), itens.length - 1);
+    let tam = 20;
+    try { tam = Number(localStorage.getItem(CHAVE_FONTE)) || 20; } catch (e) { /* sem armazenamento */ }
+    if (fecharAtual) fecharAtual(true);
+    const camada = document.getElementById("camada");
+    const anterior = document.activeElement;
+    const caixa = h("div", { class: "ensaio", role: "dialog", "aria-modal": "true", "aria-label": `Modo ensaio · ${culto.nome}` });
+    const fechar = () => { camada.replaceChildren(); document.removeEventListener("keydown", tecla); fecharAtual = null; if (anterior && anterior.isConnected) anterior.focus(); };
+    const tecla = (e) => {
+      if (e.key === "Escape") fechar();
+      else if (e.key === "ArrowRight" && i < itens.length - 1) { i++; desenhar(); }
+      else if (e.key === "ArrowLeft" && i > 0) { i--; desenhar(); }
+    };
+    const mudarTam = (d) => { tam = Math.min(32, Math.max(16, tam + d)); try { localStorage.setItem(CHAVE_FONTE, String(tam)); } catch (e) { /* */ } desenhar(); };
+    const desenhar = () => {
+      const { m, momento } = itens[i];
+      const letra = letraDe(m);
+      caixa.style.setProperty("--fs-ensaio", `${tam}px`);
+      caixa.replaceChildren(
+        h("div", { class: "ensaio-topo" },
+          h("button", { class: "btn-ensaio", onclick: fechar }, icone("esq"), "Sair"),
+          h("span", { class: "ensaio-tam" },
+            h("button", { class: "btn-ensaio", "aria-label": "Diminuir a letra", disabled: tam <= 16 || null, onclick: () => mudarTam(-2) }, "A−"),
+            h("button", { class: "btn-ensaio", "aria-label": "Aumentar a letra", disabled: tam >= 32 || null, onclick: () => mudarTam(2) }, "A+"))),
+        h("div", { class: "ensaio-corpo" },
+          h("p", { class: "ensaio-momento" }, `${momento && momento.nome ? `${momento.nome} · ` : ""}${i + 1} de ${itens.length}`),
+          h("h2", {}, E.rotuloMusica(m)),
+          h("p", { class: "ensaio-sub" }, [m.autor, m.tom ? `Tom: ${m.tom}` : ""].filter(Boolean).join(" · ")),
+          letra ? h("pre", { class: "ensaio-letra" }, letra)
+            : h("p", { class: "ensaio-sub" }, m.tipo === "hino" ? "A letra deste hino não está na coletânea." : "A letra deste louvor ainda não foi cadastrada. A liderança pode colar em Músicas › editar.")),
+        h("div", { class: "ensaio-base" },
+          h("button", { class: "btn-ensaio", disabled: i === 0 || null, onclick: () => { i--; desenhar(); } }, icone("esq"), "Anterior"),
+          m.link ? h("a", { class: "btn-ensaio", href: m.link, target: "_blank", rel: "noopener" }, icone("play"), "Ouvir") : h("span"),
+          h("button", { class: "btn-ensaio", disabled: i === itens.length - 1 || null, onclick: () => { i++; desenhar(); } }, "Próxima", icone("dir"))));
+      caixa.scrollTop = 0;
+    };
+    desenhar();
+    camada.replaceChildren(caixa);
+    document.addEventListener("keydown", tecla);
+    fecharAtual = fechar;
+    const primeiro = caixa.querySelector(".btn-ensaio");
+    if (primeiro) primeiro.focus();
+  }
+
+  /** Texto para comparar na busca: sem acento, sem pontuação, espaços simples. */
+  const paraBusca = (t) => E.normalizar(t).replace(/[^a-z0-9]+/g, " ").trim();
+  const letrasBusca = new Map(); // id da música → linhas da letra prontas para comparar
+
+  /** Linha da letra (ou duas seguidas) em que o trecho aparece, ou "". */
+  function trechoDaLetra(m, qq) {
+    const letra = letraDe(m);
+    if (!letra) return "";
+    let cache = letrasBusca.get(m.id);
+    if (!cache || cache.fonte !== letra) {
+      const linhas = letra.split("\n").map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+      cache = { fonte: letra, linhas: linhas.map((l) => ({ original: l, comparar: paraBusca(l) })), tudo: paraBusca(linhas.join(" ")) };
+      letrasBusca.set(m.id, cache);
+    }
+    if (!cache.tudo.includes(qq)) return "";
+    const ls = cache.linhas;
+    for (let i = 0; i < ls.length; i++) {
+      if (ls[i].comparar.includes(qq)) return ls[i].original;
+      if (i + 1 < ls.length && `${ls[i].comparar} ${ls[i + 1].comparar}`.includes(qq)) return `${ls[i].original} / ${ls[i + 1].original}`;
+    }
+    return ls[0] ? ls[0].original : "";
+  }
 
   async function verLetra(m) {
     let letra = letraDe(m);
@@ -2617,6 +2859,8 @@
           h("label", { class: "campo" }, "Autor ou ministério", h("input", { type: "text", id: "mus-autor", value: m.autor, oninput: set("autor") })),
           h("label", { class: "campo" }, "Tom", h("input", { type: "text", id: "mus-tom", value: m.tom, placeholder: "Ex.: Ré", oninput: set("tom") }))),
         h("label", { class: "campo" }, "Link para ouvir", h("input", { type: "url", id: "mus-link", value: m.link || "", placeholder: "https://youtu.be/…", oninput: set("link") })),
+        m.tipo !== "hino" ? h("label", { class: "campo" }, "Letra (opcional)", h("span", { class: "ajuda" }, "Aparece no modo ensaio. Separe as estrofes com uma linha em branco."),
+          h("textarea", { id: "mus-letra", rows: 6, value: m.letra || "", oninput: set("letra") })) : null,
         original && original.tipo === "hino" && original.numero ? h("div", { class: "acoes" },
           assuntoDe(original) ? h("span", { class: "selo info" }, assuntoDe(original)) : null,
           E.tambemServeEm(original).map((x) => h("span", { class: "selo neutro", title: "Indicado no índice do hinário" }, `também: ${x.tema.nome} › ${x.nome}`)),
@@ -2867,6 +3111,8 @@
               h("button", { class: "btn texto a-esquerda", onclick: () => irPara("guia") }, icone("lista"), "Guia visual: cores, textos e componentes"))),
           grupo("Dados e aplicativo", null,
             h("ul", { class: "lista cartao" },
+              servidor && servidor.user.sair && (() => { try { return localStorage.getItem("escala-louvor-pin"); } catch (e) { return null; } })() ? linha("Sair da liderança", "Este aparelho volta a só marcar disponibilidade.", sairLideranca, "pessoa") : null,
+              servidor && servidor.recuperar && ui.coordena ? linha("Lixeira", "O que foi apagado nos últimos 30 dias", telaLixeira, "lixeira") : null,
               linha("Backup", armazem.db ? "Salvo no servidor. Baixe uma cópia de vez em quando." : "Salvo neste aparelho. Baixe uma cópia de vez em quando.", telaBackup, "baixar"),
               instalado ? null
                 : ui.instalar ? linha("Instalar o app", "Abre como aplicativo, com ícone na tela inicial", async () => { const e = ui.instalar; ui.instalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* */ } render(); }, "instalar")
@@ -3031,6 +3277,69 @@
     comDesfazer("Backup restaurado.", () => { state = E.migrar(dados, D.configuracaoBase()); ui.escalaId = null; garantirEscalaAtual(); });
   }
 
+  /** Converte o banco do servidor (dados, escalas, respostas) no formato do app. */
+  function estadoDoBanco(banco) {
+    const s = {};
+    const dados = (banco && banco.dados) || {};
+    for (const [nome, doc] of Object.entries(dados)) {
+      if (nome === "config") Object.assign(s, doc);
+      else if (SECOES.includes(nome)) s[nome] = (doc && doc.itens) || [];
+    }
+    s.escalas = Object.values((banco && banco.escalas) || {});
+    s.respostas = Object.values((banco && banco.respostas) || {});
+    return s;
+  }
+
+  const NOME_COLECAO = { escalas: "Escala", respostas: "Disponibilidade", dados: "Cadastro" };
+
+  function descreverApagado(x) {
+    const d = x.dados || {};
+    if (x.colecao === "escalas") return `${d.titulo || "Escala"}${d.inicio ? ` · ${E.formatarPeriodo(d.inicio, d.fim)}` : ""}`;
+    if (x.colecao === "respostas") { const p = porId(state.pessoas, d.pessoaId); return `${p ? p.nome : d.pessoaId || "?"}${d.inicio ? ` · ${E.formatarPeriodo(d.inicio, d.fim)}` : ""}`; }
+    return x.id;
+  }
+
+  /** Lixeira: o que foi apagado nos últimos 30 dias volta com um toque. */
+  async function telaLixeira() {
+    const rec = servidor && servidor.recuperar;
+    if (!rec) return;
+    const lista = h("div", { class: "pilha pilha-2" }, h("p", { class: "muted small" }, "Carregando…"));
+    painel({ titulo: "Lixeira", sub: "O que foi apagado fica aqui por 30 dias. Depois disso, ainda resta a cópia diária do servidor.", corpo: lista });
+    let itens;
+    try { itens = await rec.lixeira(); } catch (e) { return lista.replaceChildren(h("p", { class: "faixa alerta" }, e.code === "permission-denied" ? "Só a liderança vê a lixeira." : "Não consegui abrir a lixeira.")); }
+    if (!itens.length) return lista.replaceChildren(h("p", { class: "muted" }, "Nada apagado nos últimos 30 dias."));
+    lista.replaceChildren(h("ul", { class: "lista cartao" }, itens.map((x) => h("li", {}, h("div", { class: "linha" },
+      h("span", { class: "encolhe" }, h("span", { class: "t" }, descreverApagado(x)), h("br"),
+        h("span", { class: "s small muted" }, `${NOME_COLECAO[x.colecao] || x.colecao} · apagado em ${E.formatarData(x.em.slice(0, 10), "curta")} ${x.em.slice(11, 16)}${x.quem && x.quem !== "integrante" ? ` por ${x.quem}` : ""}`)),
+      h("button", { class: "btn tonal", onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await rec.restaurar(x.chave); avisar("Restaurado. Recarregando…"); setTimeout(() => location.reload(), 900); }
+        catch (e) { ev.target.disabled = false; avisar(e.message || "Não consegui restaurar."); }
+      } }, "Restaurar"))))));
+  }
+
+  /** Cópias diárias guardadas no servidor (o banco como estava antes da primeira alteração do dia). */
+  async function copiasDoServidor(caixa) {
+    const rec = servidor && servidor.recuperar;
+    if (!rec) return;
+    caixa.replaceChildren(h("p", { class: "muted small" }, "Procurando cópias no servidor…"));
+    let dias;
+    try { dias = await rec.backups(); } catch (e) { return caixa.replaceChildren(); }
+    if (!dias.length) return caixa.replaceChildren(h("p", { class: "muted small" }, "Ainda não há cópias diárias no servidor."));
+    caixa.replaceChildren(h("span", {}, "Cópias diárias do servidor"), h("span", { class: "ajuda" }, `${dias.length} ${dias.length === 1 ? "dia guardado" : "dias guardados"} (até 60). Restaurar substitui tudo; dá para desfazer logo em seguida, e o que sair vai para a lixeira.`),
+      h("ul", { class: "lista cartao" }, dias.slice(0, 15).map((d) => h("li", {}, h("div", { class: "linha" },
+        h("span", { class: "encolhe" }, h("span", { class: "t" }, E.formatarData(d.dia, "longa")), h("br"), h("span", { class: "s small muted" }, `antes das alterações do dia · ${Math.round(d.tamanho / 1024)} KB`)),
+        h("button", { class: "btn", onclick: async () => {
+          try {
+            const banco = await rec.backup(d.dia);
+            const dados = estadoDoBanco(banco);
+            if (!(dados.cultos || dados.pessoas)) return avisar("Essa cópia está vazia.");
+            if (fecharAtual) fecharAtual(true);
+            comDesfazer(`Dados voltaram ao dia ${E.formatarData(d.dia, "curta")}.`, () => { state = E.migrar(dados, D.configuracaoBase(), D.repertorio()); ui.escalaId = null; garantirEscalaAtual(); });
+          } catch (e) { avisar(e.message || "Não consegui abrir essa cópia."); }
+        } }, "Restaurar"))))));
+  }
+
   function telaBackup() {
     const area = h("textarea", { id: "backup-texto", rows: 4, placeholder: "Ou cole aqui o conteúdo de um backup" });
     const arquivo = h("input", { type: "file", id: "backup-arquivo", accept: ".json,application/json", onchange: (e) => {
@@ -3049,7 +3358,8 @@
         h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:var(--e-2)" },
           h("button", { class: "btn tonal", onclick: baixarBackup }, icone("baixar"), "Baixar"),
           h("button", { class: "btn", onclick: () => copiar(JSON.stringify(state)) }, icone("copiar"), "Copiar dados")),
-        h("div", { class: "campo" }, "Restaurar um backup", h("span", { class: "ajuda" }, "Substitui tudo; dá para desfazer logo em seguida."), arquivo, area,
+        servidor && servidor.recuperar && ui.coordena ? (() => { const caixa = h("div", { class: "campo" }); copiasDoServidor(caixa); return caixa; })() : null,
+        h("div", { class: "campo" }, "Restaurar de um arquivo", h("span", { class: "ajuda" }, "Substitui tudo; dá para desfazer logo em seguida."), arquivo, area,
           h("button", { class: "btn a-esquerda", onclick: () => (area.value.trim() ? restaurar(area.value) : avisar("Cole o backup no campo.")) }, "Restaurar do texto")),
         h("div", { class: "campo" }, "Recomeçar",
           h("button", { class: "btn perigo a-esquerda", onclick: () => { fecharAtual(true); comDesfazer("Dados voltaram ao início.", () => { state = estadoInicial(); ui.escalaId = null; garantirEscalaAtual(); }); } }, "Voltar aos dados iniciais")),

@@ -270,17 +270,46 @@
     return achada;
   }
 
-  /** "sim", "nao" ou null (a pessoa não respondeu para esta data). */
-  function disponivelEm(state, pessoaId, data) {
-    return estadoNoDia(respostaDe(state, pessoaId, data), data);
+  /** Turno de um culto pela hora: antes das 13h é "manha"; depois, "noite". */
+  const turnoDe = (hora) => (String(hora || "") < "13:00" ? "manha" : "noite");
+  const TURNOS = { manha: "manhã", noite: "noite" };
+
+  /**
+   * Disponibilidade para um culto da escala, contando os cultos que repetem a equipe dele (o da noite
+   * que repete o da manhã): "nao" se não pode em algum, "sim" só se pode em todos, senão null.
+   */
+  function disponivelNoCulto(state, escala, culto, pessoaId) {
+    const ligados = [culto, ...((escala && escala.cultos) || []).filter((c) => c !== culto && c.acompanha === culto.id)];
+    const marcas = [...new Set(ligados.map((c) => `${c.data}|${turnoDe(c.hora)}`))].map((k) => { const [d, t] = k.split("|"); return disponivelEm(state, pessoaId, d, t); });
+    if (marcas.includes("nao")) return "nao";
+    return marcas.every((m) => m === "sim") ? "sim" : null;
+  }
+
+  /**
+   * "sim", "nao" ou null (a pessoa não respondeu). Com a hora (ou o turno), vale a marca daquele
+   * turno quando o dia tem cultos de manhã e de noite; sem ela, o dia todo.
+   */
+  function disponivelEm(state, pessoaId, data, horaOuTurno) {
+    return estadoNoDia(respostaDe(state, pessoaId, data), data, horaOuTurno);
   }
 
   /**
    * "sim", "nao" ou null (não marcou) para um dia de uma resposta. Respostas novas guardam os dias
    * em que a pessoa NÃO pode em `nao`; nas antigas (sem `nao`), todo dia não marcado conta como "não posso".
    */
-  function estadoNoDia(r, data) {
+  function estadoNoDia(r, data, horaOuTurno) {
     if (!r) return null;
+    if (horaOuTurno !== undefined && horaOuTurno !== null) {
+      const turno = TURNOS[horaOuTurno] ? horaOuTurno : turnoDe(horaOuTurno);
+      const vaga = `${data}@${turno}`;
+      if ((r.dias || []).includes(vaga)) return "sim";
+      if ((r.nao || []).includes(vaga)) return "nao";
+    } else {
+      // Sem turno: se marcou os turnos do dia, "sim" quando pode em algum, "nao" quando em nenhum.
+      const turnos = ["manha", "noite"].map((t) => ((r.dias || []).includes(`${data}@${t}`) ? "sim" : (r.nao || []).includes(`${data}@${t}`) ? "nao" : null));
+      if (turnos.includes("sim")) return "sim";
+      if (turnos.every((t) => t === "nao")) return "nao";
+    }
     if ((r.dias || []).includes(data)) return "sim";
     if (!Array.isArray(r.nao)) return "nao";
     return r.nao.includes(data) ? "nao" : null;
@@ -305,7 +334,14 @@
     for (const e of state.escalas || []) {
       for (const c of e.cultos || []) if (c.avulso && c.data >= inicio && c.data <= fim) no(c.data).cultos.push({ id: c.id, nome: c.nome, hora: c.hora, solene: !!c.solene, especial: true });
     }
-    for (const d of dias) d.cultos.sort((a, b) => String(a.hora || "").localeCompare(String(b.hora || "")));
+    for (const d of dias) {
+      d.cultos.sort((a, b) => String(a.hora || "").localeCompare(String(b.hora || "")));
+      // Dia com culto de manhã e de noite: a pessoa marca cada turno.
+      const turnos = [...new Set(d.cultos.map((c) => turnoDe(c.hora)))];
+      d.vagas = turnos.length > 1
+        ? turnos.map((t) => ({ chave: `${d.data}@${t}`, data: d.data, turno: t, cultos: d.cultos.filter((c) => turnoDe(c.hora) === t) }))
+        : [{ chave: d.data, data: d.data, turno: null, cultos: d.cultos }];
+    }
     return dias.sort((a, b) => a.data.localeCompare(b.data));
   }
 
@@ -313,15 +349,20 @@
 
   /** Código curto que a pessoa manda pelo WhatsApp quando não consegue salvar direto. */
   function codigoResposta(r) {
-    const lista = (ds) => (ds || []).slice().sort().map((d) => formatarData(d, "curta")).join(",");
+    const lista = (ds) => (ds || []).slice().sort().map((d) => formatarData(d.slice(0, 10), "curta") + (d.endsWith("@manha") ? "m" : d.endsWith("@noite") ? "n" : "")).join(",");
     const nao = Array.isArray(r.nao) && r.nao.length ? ` nao:${lista(r.nao)}` : "";
     return `#disp ${r.pessoaId} ${r.inicio} ${r.fim} ${lista(r.dias) || "-"}${nao}`;
   }
 
   function textoResposta(state, r) {
     const pessoa = porId(state.pessoas, r.pessoaId);
-    const todos = diasDeCulto(state, r.inicio, r.fim).map((d) => d.data);
-    const com = (estado) => todos.filter((d) => estadoNoDia(r, d) === estado).map((d) => formatarData(d, "dia"));
+    // O dia aparece uma vez quando os turnos têm a mesma marca; senão, cada turno.
+    const itens = diasDeCulto(state, r.inicio, r.fim).flatMap((d) => {
+      const marcas = d.vagas.map((v) => estadoNoDia(r, v.data, v.turno));
+      if (marcas.every((m) => m === marcas[0])) return [{ texto: formatarData(d.data, "dia"), estado: marcas[0] }];
+      return d.vagas.map((v, i) => ({ texto: `${formatarData(v.data, "dia")} (${TURNOS[v.turno]})`, estado: marcas[i] }));
+    });
+    const com = (estado) => itens.filter((x) => x.estado === estado).map((x) => x.texto);
     const pode = com("sim");
     const nao = com("nao");
     const semMarca = com(null);
@@ -350,10 +391,11 @@
       const ler = (lista) => {
         const achadas = [];
         for (const parte of String(lista || "").split(/[,\s]+/)) {
-          const [dd, mm] = parte.split("/").map(Number);
+          const turno = /m$/i.test(parte) ? "@manha" : /n$/i.test(parte) ? "@noite" : "";
+          const [dd, mm] = parte.replace(/[mn]$/i, "").split("/").map(Number);
           if (!dd || !mm) continue;
           const data = datas.find((x) => parseData(x).getDate() === dd && parseData(x).getMonth() + 1 === mm);
-          if (data && !achadas.includes(data)) achadas.push(data);
+          if (data && !achadas.includes(data + turno)) achadas.push(data + turno);
         }
         return achadas;
       };
@@ -442,7 +484,8 @@
 
   /* ---------------------------------------------------------- candidatos */
 
-  function pontuarPessoa(escala, ci, pessoa, usos) {
+  /** O que pesa na escolha de uma pessoa: quantas vezes já serve, se serve no culto anterior ou no mesmo dia. */
+  function detalhesPessoa(escala, ci, pessoa, usos) {
     const culto = escala.cultos[ci];
     const lista = usos.pessoas[pessoa.id] || [];
     const naEscala = lista.filter((u) => u.ref.atual).length;
@@ -450,11 +493,14 @@
     const proprios = escala.cultos.filter((c) => !liderDe(escala, c));
     const pos = proprios.indexOf(culto);
     const anterior = pos > 0 ? proprios[pos - 1] : null;
+    const noAnterior = !!(anterior && serveNoCulto(anterior, pessoa.id));
     const mesmoDia = proprios.some((c) => c !== culto && c.data === culto.data && serveNoCulto(c, pessoa.id));
-    let score = naEscala * 10 + recentes * 1.5;
-    if (anterior && serveNoCulto(anterior, pessoa.id)) score += 6;
-    if (mesmoDia) score += 8;
-    return score;
+    return { naEscala, recentes, noAnterior, mesmoDia };
+  }
+
+  function pontuarPessoa(escala, ci, pessoa, usos) {
+    const d = detalhesPessoa(escala, ci, pessoa, usos);
+    return d.naEscala * 10 + d.recentes * 1.5 + (d.noAnterior ? 6 : 0) + (d.mesmoDia ? 8 : 0);
   }
 
   /**
@@ -470,7 +516,7 @@
       .filter((p) => p.ativo !== false && nivelFuncao(p, vaga.funcao))
       .map((p) => {
         const apoio = nivelFuncao(p, vaga.funcao) === "apoio";
-        const disp = disponivelEm(state, p.id, culto.data);
+        const disp = disponivelNoCulto(state, escala, culto, p.id);
         const semResposta = disp === null && pedidoCobre(state, culto.data);
         let bloqueio = "";
         if (indisponivelEm(p.indisponivel, culto.data)) bloqueio = "não pode nesta data";
@@ -481,8 +527,17 @@
         else if (!acumula && culto.equipe.some((s, i) => i !== si && s.pessoaId === p.id)) bloqueio = "já tem outra função neste culto";
         const vezes = (usos.pessoas[p.id] || []).filter((u) => u.ref.atual).length;
         // Quem confirmou que pode vem antes de quem ainda não respondeu.
+        const det = detalhesPessoa(escala, ci, p, usos);
         const score = pontuarPessoa(escala, ci, p, usos) + (apoio ? APOIO : 0) + (semResposta ? 15 : 0);
-        return { pessoa: p, apoio, disp, semResposta, bloqueio, vezes, score };
+        // Motivos em palavras, para quem escolhe entender a ordem.
+        const motivos = [
+          disp === "sim" ? "marcou que pode" : semResposta ? "não respondeu a disponibilidade" : "",
+          vezes ? `serve ${vezes}× nesta escala` : "ainda não serve nesta escala",
+          det.noAnterior ? "serve no culto anterior" : "",
+          det.mesmoDia ? "já serve em outro culto do dia" : "",
+          apoio ? "só apoio nesta função" : "",
+        ].filter(Boolean);
+        return { pessoa: p, apoio, disp, semResposta, bloqueio, vezes, score, motivos };
       })
       .sort((a, b) => (a.bloqueio ? 1 : 0) - (b.bloqueio ? 1 : 0) || a.score - b.score || a.pessoa.nome.localeCompare(b.pessoa.nome));
   }
@@ -676,7 +731,7 @@
       culto.equipe.forEach((v, si) => {
         if (!v.pessoaId) return;
         const p = porId(state.pessoas, v.pessoaId);
-        const disp = disponivelEm(state, v.pessoaId, culto.data);
+        const disp = disponivelNoCulto(state, escala, culto, v.pessoaId);
         if (fixo.has(`e:${si}`)) {
           // Fixado à mão: sai só se a pessoa disse "não posso" depois de ser fixada.
           const r = respostaDe(state, v.pessoaId, culto.data);
@@ -1028,7 +1083,7 @@
         if (!s.pessoaId) return soQuemPode(state) ? push("espera", campo, `${funcao}: aguardando quem marque "posso"`) : push("erro", campo, `${funcao}: ninguém escalado`);
         const p = porId(state.pessoas, s.pessoaId);
         if (!p) return push("erro", campo, `${funcao}: pessoa removida da equipe`);
-        const disp = disponivelEm(state, p.id, culto.data);
+        const disp = disponivelNoCulto(state, escala, culto, p.id);
         if (indisponivelEm(p.indisponivel, culto.data) || disp === "nao") push("erro", campo, `${p.nome} não pode nesta data`);
         else if (disp !== "sim" && soQuemPode(state)) push("alerta", campo, `${p.nome} não marcou que pode neste dia`);
         if (nivelFuncao(p, s.funcao) === "apoio") push("alerta", campo, `${p.nome} só apoia em ${funcao.toLowerCase()}`);
@@ -1357,7 +1412,7 @@
     adicionarVaga, removerVaga, adicionarMusica, removerMusica, esvaziarEscala, TEMAS_HINARIO, temaDoHino, subtemaDoHino, tambemServeEm, hinoNoAssunto,
     validarEscala, resumoPessoas, equipePorFuncao, textoWhatsApp,
     lerListaMusicas, lerTags, migrar,
-    respostaDe, disponivelEm, estadoNoDia, diasDeCulto, soQuemPode,
+    respostaDe, disponivelEm, disponivelNoCulto, estadoNoDia, turnoDe, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
     cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,
     escalaCumprida, escalasAtivas, escalasArquivadas, periodoDeDisponibilidade, idResposta, codigoResposta, textoResposta, lerRespostas,

@@ -24,7 +24,12 @@
     { id: "ajustes", nome: "Ajustes", icone: "ajustes" },
     { id: "louvores", nome: "Louvores", icone: "musica" }, // lista para compartilhar (link sem os menus)
     { id: "guia", nome: "Guia visual", icone: "lista" }, // design system: tokens e componentes (fora do menu)
+    // Telas do integrante (quem não é da liderança, ou a liderança em "Ver como integrante").
+    { id: "meu", nome: "Início", icone: "inicio" },
+    { id: "servir", nome: "Escala", icone: "escala" },
+    { id: "mais", nome: "Mais", icone: "mais" },
   ];
+  const NAV_INTEGRANTE = [["meu", "Início", "inicio"], ["disponibilidade", "Disponível", "certo"], ["servir", "Escala", "escala"], ["musicas", "Músicas", "musica"], ["mais", "Mais", "menu"]];
   const NAV_LATERAL = ["inicio", "escala", "agenda", "disponibilidade", "musicas", "equipe"];
   const NAV_CELULAR = ["inicio", "escala", "agenda", "musicas", "equipe"]; // disponibilidade: botões no Início e na Agenda
   const MOBILE = "(max-width: 759px)";
@@ -520,7 +525,8 @@
     const { tela: hash, dias } = lerHash();
     if (TELAS.some((t) => t.id === hash)) ui.tela = hash;
     if (dias) ui.louvoresDias = dias;
-    if ((!ui.coordena && hash !== "louvores") || hash === "disponibilidade") ui.tela = "disponibilidade";
+    if (hash === "disponibilidade") ui.tela = "disponibilidade";
+    else if (!ui.coordena && !["louvores", "musicas", "servir", "mais"].includes(hash)) ui.tela = "meu";
     garantirEscalaAtual();
     // Respostas que chegaram enquanto o app estava fechado entram na escala agora.
     const ajusteInicial = !ui.somenteLeitura && ui.coordena ? ajustarEscalas() : "";
@@ -622,23 +628,31 @@
     render();
   }
 
+  /** O app no jeito do integrante: quem não tem PIN, ou a liderança vendo como a equipe vê. */
+  const modoIntegrante = () => !ui.coordena || !!ui.comoIntegrante;
+
   function render() {
-    const semNav = ui.tela === "disponibilidade" || ui.tela === "louvores";
+    const integ = modoIntegrante();
+    if (integ && ["inicio", "escala", "agenda", "equipe", "ajustes"].includes(ui.tela)) ui.tela = ui.tela === "escala" ? "servir" : ui.tela === "ajustes" ? "mais" : "meu";
+    if (!integ && ["meu", "servir", "mais"].includes(ui.tela)) ui.tela = "inicio";
+    const semNav = ui.tela === "louvores" || (!integ && ui.tela === "disponibilidade");
     document.body.classList.toggle("sem-nav", semNav);
     document.body.classList.toggle("so-lista", ui.tela === "louvores");
     const inferior = document.getElementById("nav-inferior");
     inferior.hidden = semNav;
     const atual = (id) => (ui.tela === id ? "page" : null);
     const tela = (id) => TELAS.find((t) => t.id === id);
-    document.getElementById("nav-lateral").replaceChildren(...NAV_LATERAL.map(tela).map((t) => h("button", { "aria-current": atual(t.id), onclick: () => irPara(t.id) }, icone(t.icone), t.nome)));
-    inferior.replaceChildren(...NAV_CELULAR.map(tela).map((t) => h("button", { "aria-current": atual(t.id), onclick: () => irPara(t.id) }, h("span", { class: "pilula" }, icone(t.icone)), t.nome)));
+    const navLateral = integ ? NAV_INTEGRANTE.map(([id, nome, ic]) => ({ id, nome, icone: ic })) : NAV_LATERAL.map(tela);
+    const navCelular = integ ? NAV_INTEGRANTE.map(([id, nome, ic]) => ({ id, nome, icone: ic })) : NAV_CELULAR.map(tela);
+    document.getElementById("nav-lateral").replaceChildren(...navLateral.map((t) => h("button", { "aria-current": atual(t.id), onclick: () => irPara(t.id) }, icone(t.icone), t.nome)));
+    inferior.replaceChildren(...navCelular.map((t) => h("button", { "aria-current": atual(t.id), onclick: () => irPara(t.id) }, h("span", { class: "pilula" }, icone(t.icone)), t.nome)));
     const igreja = (state.igreja && state.igreja.nome) || "";
     document.getElementById("nome-igreja").textContent = igreja;
     document.getElementById("nome-igreja-lateral").textContent = igreja;
     document.getElementById("hoje-lateral").textContent = E.formatarData(hoje(), "longa");
     document.getElementById("topo-titulo").replaceChildren(h("b", {}, nomeTela(ui.tela)), igreja ? ` · ${igreja}` : "");
     document.title = `${nomeTela(ui.tela)} · Escala do Louvor`;
-    const telas = { inicio: telaInicio, escala: telaEscala, agenda: telaAgenda, disponibilidade: telaDisponibilidade, musicas: telaMusicas, equipe: telaEquipe, ajustes: telaAjustes, louvores: telaLouvores, guia: telaGuia };
+    const telas = { meu: telaMeu, servir: telaServir, mais: telaMais, inicio: telaInicio, escala: telaEscala, agenda: telaAgenda, disponibilidade: telaDisponibilidade, musicas: telaMusicas, equipe: telaEquipe, ajustes: telaAjustes, louvores: telaLouvores, guia: telaGuia };
     lembrarAberta();
     const novaTela = ui.ultimaTela !== ui.tela;
     ui.ultimaTela = ui.tela;
@@ -795,6 +809,7 @@
       h("div", {}, h("h1", {}, "Visão geral"), h("p", { class: "muted" }, `${E.formatarData(hoje(), "longa")}${igreja ? ` · ${igreja}` : ""}`)),
       h("div", { class: "acoes" },
         h("button", { class: "btn tonal", onclick: () => irPara("disponibilidade") }, icone("certo"), "Minha disponibilidade"),
+        h("button", { class: "btn texto", onclick: () => { ui.comoIntegrante = true; irPara("meu"); } }, icone("pessoa"), "Ver como integrante"),
         h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"),
         h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala")));
     if (!escala && state.escalas.length) {
@@ -1848,7 +1863,8 @@
     let pessoaId = ui.respostaPessoa;
     if (!pessoaId) { try { pessoaId = localStorage.getItem(CHAVE_PESSOA); } catch (e) { /* sem armazenamento */ } }
     const pessoa = porId(state.pessoas, pessoaId);
-    const voltar = ui.coordena ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app")
+    const voltar = ui.coordena && !ui.comoIntegrante ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app")
+      : modoIntegrante() ? null
       : servidor && servidor.user.entrar ? h("button", { class: "btn texto", onclick: entrarLideranca }, "Sou da liderança") : null;
     if (!pessoa) {
       const ativas = state.pessoas.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
@@ -1868,7 +1884,9 @@
     if (!ui.resposta || ui.resposta.id !== id) ui.resposta = { id, ...marcasIniciais(pessoa.id, periodo, existente), obs: existente ? existente.obs || "" : "" };
     const rascunho = ui.resposta;
     const contagem = h("span", {});
-    const cal = calendario(periodo, rascunho.marcas, () => atualizar());
+    if (!ui.dispModo) { try { ui.dispModo = localStorage.getItem("escala-louvor:modo-disp") || "lista"; } catch (e) { ui.dispModo = "lista"; } }
+    const cal = (ui.dispModo === "calendario" ? calendario : listaDias)(periodo, rascunho.marcas, () => atualizar());
+    const trocarModo = (m) => { ui.dispModo = m; try { localStorage.setItem("escala-louvor:modo-disp", m); } catch (e) { /* */ } render(); };
     const atualizar = () => {
       const faltam = cal.dias.flatMap((d) => d.vagas).filter((x) => !rascunho.marcas.has(x.chave)).length;
       contagem.textContent = rascunho.marcas.size ? `Enviar · ${resumoMarcas(rascunho.marcas)}` : "Enviar";
@@ -1882,15 +1900,182 @@
         h("div", { class: "acoes" }, h("button", { class: "btn texto", onclick: () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } render(); } }, "Não sou eu"), voltar)),
       existente ? h("p", { class: "selo ok a-esquerda selo-grande" }, `Você respondeu em ${E.formatarData(existente.em.slice(0, 10), "curta")}. Pode mudar e enviar de novo.`)
         : rascunho.trazidas ? h("p", { class: "selo neutro a-esquerda selo-grande selo-texto" }, "Já trouxemos o que você marcou antes para alguns destes dias. Confira e envie.") : null,
-      ondeServe(pessoa),
+      modoIntegrante() ? null : ondeServe(pessoa),
       h("section", { class: "cartao secao" },
-        h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. No domingo, a manhã e a noite se marcam separadas."),
-        legendaMarcas(),
+        h("div", { class: "segmentado pilha", role: "group", "aria-label": "Ver como" },
+          h("button", { "aria-pressed": String(ui.dispModo !== "calendario"), onclick: () => trocarModo("lista") }, icone("lista"), "Lista"),
+          h("button", { "aria-pressed": String(ui.dispModo === "calendario"), onclick: () => trocarModo("calendario") }, icone("calendario"), "Calendário")),
+        ui.dispModo === "calendario"
+          ? [h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. No domingo, a manhã e a noite se marcam separadas."), legendaMarcas()]
+          : h("p", {}, "Em cada culto, toque em ", h("b", {}, "Posso"), " ou ", h("b", {}, "Não posso"), ". Tocar de novo desmarca."),
         cal.el,
         cal.botoes("Posso"),
         aviso,
         h("label", { class: "campo" }, "Recado para o coordenador (opcional)", h("textarea", { id: "disp-obs", rows: 2, value: rascunho.obs, placeholder: "Ex.: no dia 01/11 só posso à noite", oninput: (e) => { rascunho.obs = e.target.value; } }))),
       h("div", { class: "barra-envio" }, h("button", { class: "btn primario largo", onclick: () => enviarResposta(pessoa, periodo, rascunho) }, icone("enviar"), contagem)));
+  }
+
+  /** Disponibilidade em lista: um dia por linha e, em cada culto, Posso / Não posso (mesma interface do calendário). */
+  function listaDias(periodo, marcas, aoMudar) {
+    const dias = diasParaMarcar(periodo);
+    const caixa = h("div", { class: "lista-disp" });
+    const desenhar = () => {
+      caixa.replaceChildren(...dias.map((d) => {
+        const dt = E.parseData(d.data);
+        return h("div", { class: "disp-dia" },
+          h("div", { class: "disp-data", "aria-hidden": "true" }, h("small", {}, E.DIAS_CURTOS[dt.getDay()]), h("b", {}, String(dt.getDate())), h("small", {}, E.MESES[dt.getMonth()].slice(0, 3))),
+          h("div", { class: "disp-turnos" }, d.vagas.map((vaga) => {
+            const marca = marcas.get(vaga.chave);
+            const nome = vaga.turno ? (vaga.turno === "manha" ? "Manhã" : "Noite") : vaga.cultos.map((c) => c.nome).join(" e ");
+            const rotulo = `${E.formatarData(d.data, "longa")}, ${vaga.turno ? `${nome.toLowerCase()}, ` : ""}${vaga.cultos.map((c) => `${c.nome} às ${c.hora}`).join(" e ")}`;
+            const marcar = (v) => { if (marca === v) marcas.delete(vaga.chave); else marcas.set(vaga.chave, v); desenhar(); const b = caixa.querySelector(`[data-vaga="${vaga.chave}"][data-v="${v}"]`); if (b) b.focus(); if (aoMudar) aoMudar(); };
+            return h("div", { class: "disp-turno" },
+              h("span", { class: "disp-nome" }, h("b", {}, nome), h("small", {}, vaga.cultos.map((c) => horaCurta(c.hora)).join(" e "))),
+              h("div", { class: "tri", role: "group", "aria-label": rotulo },
+                h("button", { type: "button", class: "sim", "data-vaga": vaga.chave, "data-v": "sim", "aria-pressed": String(marca === "sim"), onclick: () => marcar("sim") }, marca === "sim" ? icone("ok") : null, "Posso"),
+                h("button", { type: "button", class: "nao", "data-vaga": vaga.chave, "data-v": "nao", "aria-pressed": String(marca === "nao"), onclick: () => marcar("nao") }, "Não posso")));
+          })));
+      }));
+    };
+    desenhar();
+    const marcarTodos = (v) => { dias.forEach((d) => d.vagas.forEach((x) => marcas.set(x.chave, v))); desenhar(); if (aoMudar) aoMudar(); };
+    const limpar = () => { marcas.clear(); desenhar(); if (aoMudar) aoMudar(); };
+    const botoes = (quem) => h("div", { class: "acoes" },
+      h("button", { class: "btn tonal", onclick: () => marcarTodos("sim") }, icone("ok"), `${quem} em todos`),
+      h("button", { class: "btn texto", onclick: limpar }, "Limpar"));
+    return { el: caixa, dias, redesenhar: desenhar, botoes };
+  }
+
+  /** Quem está usando o aparelho (escolhido em "Quem é você?"). */
+  function pessoaDoAparelho() {
+    let id = ui.respostaPessoa;
+    if (!id) { try { id = localStorage.getItem(CHAVE_PESSOA); } catch (e) { /* sem armazenamento */ } }
+    return porId(state.pessoas, id);
+  }
+
+  function escolherQuemSou(titulo) {
+    const ativas = state.pessoas.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return h("div", { class: "tela" },
+      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, titulo || "Escala do Louvor"), h("p", { class: "muted" }, "Toque no seu nome. O aparelho lembra da próxima vez."))),
+      h("section", { class: "cartao secao" },
+        h("h2", { class: "texto-lg" }, "Quem é você?"),
+        h("div", { class: "nomes" }, ativas.map((p) => h("button", { class: "btn", "aria-label": p.nome, onclick: () => {
+          ui.respostaPessoa = p.id;
+          ui.resposta = null;
+          try { localStorage.setItem(CHAVE_PESSOA, p.id); } catch (e) { /* sem armazenamento */ }
+          render();
+        } }, avatarComFuncao(p), p.nome)))));
+  }
+
+  /** Quanto falta marcar da disponibilidade em aberto (null se não há o que marcar). */
+  function pendenciaDisponibilidade(pessoa) {
+    const periodo = pedidoAtual();
+    const vagas = diasParaMarcar(periodo).flatMap((d) => d.vagas);
+    if (!vagas.length) return null;
+    const r = (state.respostas || []).find((x) => x.id === E.idResposta(pessoa.id, periodo.inicio));
+    const faltam = vagas.filter((v) => !E.estadoNoDia(r, v.data, v.turno)).length;
+    return { periodo, faltam, total: vagas.length, respondeu: !!r };
+  }
+
+  /** Início do integrante: o próximo culto em que serve, o que falta marcar e os próximos compromissos. */
+  function telaMeu() {
+    const eu = pessoaDoAparelho();
+    if (!eu) return escolherQuemSou("Olá!");
+    const meus = cultosDaPessoa(eu.id);
+    const prox = meus[0];
+    const pend = pendenciaDisponibilidade(eu);
+    const primeiro = eu.nome.split(" ")[0];
+    let hero;
+    if (prox) {
+      const fonte = E.liderDe(prox.escala, prox.culto) || prox.culto;
+      const com = [...new Set((fonte.equipe || []).map((v) => v.pessoaId).filter((id) => id && id !== eu.id))].map((id) => (porId(state.pessoas, id) || {}).nome).filter(Boolean).map((n) => n.split(" ")[0]);
+      hero = h("section", { class: "hero-culto" },
+        h("span", { class: "hero-arco", "aria-hidden": "true" }),
+        h("span", { class: "hero-quando" }, `Você serve ${quandoFalta(prox.culto.data).replace(/^./, (c) => c.toLowerCase())}`),
+        h("h2", {}, `${E.formatarData(prox.culto.data, "dia")}${prox.culto.hora ? ` · ${prox.culto.hora}` : ""}`),
+        h("span", { class: "hero-funcao" }, h("i", { "aria-hidden": "true" }, icone("microfone")), `${prox.funcoes.join(" e ")} · ${prox.culto.nome}`),
+        com.length ? h("span", { class: "hero-quando" }, `Com ${com.slice(0, 5).join(", ")}${com.length > 5 ? ` e mais ${com.length - 5}` : ""}`) : null,
+        h("div", { class: "hero-acoes" },
+          h("button", { class: "btn ouro", onclick: () => verCultoLeitura(prox.escala, prox.culto) }, "Ver músicas e equipe"),
+          h("button", { class: "btn hero-sec", onclick: () => modoEnsaio(prox.escala, prox.culto, 0) }, icone("livro"), "Ensaio")));
+    } else {
+      hero = h("section", { class: "hero-culto" },
+        h("span", { class: "hero-arco", "aria-hidden": "true" }),
+        h("span", { class: "hero-quando" }, "Próximo culto"),
+        h("h2", {}, "Você ainda não está em nenhuma escala publicada"),
+        h("span", { class: "hero-quando" }, "Quando a liderança publicar, aparece aqui onde você vai servir."));
+    }
+    return h("div", { class: "tela tela-integrante" },
+      h("div", {}, h("p", { class: "muted" }, E.formatarData(hoje(), "longa")), h("h1", {}, `Olá, ${primeiro}`)),
+      hero,
+      pend && pend.faltam ? h("div", { class: "faixa alerta", role: "note" }, icone("alerta"),
+        h("span", {}, h("b", {}, pend.respondeu ? `Faltam ${pend.faltam} ${pend.faltam === 1 ? "culto" : "cultos"} na sua disponibilidade.` : `Falta sua disponibilidade de ${E.formatarPeriodo(pend.periodo.inicio, pend.periodo.fim)}.`), h("br"), "Leva menos de um minuto.")) : null,
+      pend && pend.faltam ? h("button", { class: "btn primario largo", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar disponibilidade") : null,
+      meus.length > 1 ? h("section", {}, h("h2", { class: "rotulo" }, "Seus próximos"),
+        h("ul", { class: "lista cartao" }, meus.slice(1, 7).map((x) => h("li", {}, linhaCulto(x.escala, x.culto, x.funcoes.join(" e ")))))) : null);
+  }
+
+  /** Linha de culto (data grande, nome, hora e detalhe), que abre o culto em leitura. */
+  function linhaCulto(escala, culto, detalhe, voce) {
+    const dt = E.parseData(culto.data);
+    return h("button", { class: "linha linha-culto", onclick: () => verCultoLeitura(escala, culto) },
+      h("span", { class: "disp-data", "aria-hidden": "true" }, h("small", {}, E.DIAS_CURTOS[dt.getDay()]), h("b", {}, String(dt.getDate()))),
+      h("span", { class: "encolhe" }, h("span", { class: "titulo" }, culto.nome), h("br"), h("span", { class: "sub" }, [culto.hora, detalhe].filter(Boolean).join(" · "))),
+      voce ? h("span", { class: "selo solene" }, "Você") : icone("dir"));
+  }
+
+  /** Escala para o integrante: os cultos publicados de hoje em diante, só leitura, com "Você" onde serve. */
+  function telaServir() {
+    const eu = pessoaDoAparelho();
+    const meus = ui.servirSoMeus && eu;
+    const itens = [];
+    for (const e of state.escalas) {
+      if (!publicada(e)) continue;
+      for (const c of e.cultos) {
+        if (c.data < hoje()) continue;
+        const voce = !!eu && (c.equipe || []).some((v) => v.pessoaId === eu.id);
+        if (meus && !voce) continue;
+        itens.push({ e, c, voce });
+      }
+    }
+    itens.sort((a, b) => `${a.c.data}${a.c.hora || ""}`.localeCompare(`${b.c.data}${b.c.hora || ""}`));
+    const meses = [];
+    for (const x of itens) {
+      const chave = x.c.data.slice(0, 7);
+      let m = meses.find((y) => y.chave === chave);
+      if (!m) meses.push((m = { chave, itens: [] }));
+      m.itens.push(x);
+    }
+    return h("div", { class: "tela tela-integrante" },
+      h("div", {}, h("h1", {}, "Escala"), h("p", { class: "muted" }, "Toque num culto para ver a equipe e as músicas.")),
+      eu ? h("div", { class: "segmentado pilha", role: "group", "aria-label": "Mostrar" },
+        h("button", { "aria-pressed": String(!ui.servirSoMeus), onclick: () => { ui.servirSoMeus = false; render(); } }, "Todos os cultos"),
+        h("button", { "aria-pressed": String(!!ui.servirSoMeus), onclick: () => { ui.servirSoMeus = true; render(); } }, "Só os meus")) : null,
+      itens.length ? meses.map((m) => {
+        const dt = E.parseData(`${m.chave}-01`);
+        return h("section", {}, h("h2", { class: "rotulo" }, `${E.MESES[dt.getMonth()]} de ${dt.getFullYear()}`),
+          h("ul", { class: "lista cartao" }, m.itens.map((x) => h("li", {}, linhaCulto(x.e, x.c, null, x.voce)))));
+      }) : h("div", { class: "estado-vazio" }, h("span", { class: "estado-vazio-icone" }, icone("escala")), h("p", {}, meus ? "Você não está em nenhum culto publicado." : "Nenhuma escala publicada ainda.")));
+  }
+
+  /** Mais: o que é raro fica aqui (perfil, tema, instalar, entrar ou voltar à liderança). */
+  function telaMais() {
+    const eu = pessoaDoAparelho();
+    const linha = (titulo, sub, onclick, ic) => h("li", {}, h("button", { class: "linha", onclick },
+      h("span", { class: "icone-linha", "aria-hidden": "true" }, icone(ic)), h("span", {}, h("span", { class: "titulo" }, titulo), h("br"), h("span", { class: "sub" }, sub)), icone("dir")));
+    const tema = temaSalvo();
+    const opcaoTema = (id, nome, ic) => h("button", { "aria-pressed": String(tema === id), onclick: () => { try { localStorage.setItem(CHAVE_TEMA, id); } catch (e) { /* */ } aplicarTema(id); render(); } }, icone(ic), nome);
+    return h("div", { class: "tela tela-integrante" },
+      h("h1", {}, "Mais"),
+      h("ul", { class: "lista cartao" },
+        eu ? linha(eu.nome, "Não é você? Toque para trocar", () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } irPara("meu"); }, "pessoa") : null,
+        linha("Lista de louvores", "Os louvores cantados nos últimos 30 dias", () => irPara("louvores"), "lista"),
+        ui.instalar ? linha("Instalar no celular", "Abre como aplicativo, sem o navegador", async () => { ui.instalar.prompt(); ui.instalar = null; }, "instalar") : null,
+        ui.coordena
+          ? linha("Voltar à liderança", "Sair da visão de integrante", () => { ui.comoIntegrante = false; irPara("inicio"); }, "ajustes")
+          : servidor && servidor.user.entrar ? linha("Entrar como liderança", "Para quem organiza a escala (com PIN)", entrarLideranca, "ajustes") : null),
+      h("section", {}, h("h2", { class: "rotulo" }, "Aparência"),
+        h("div", { class: "segmentado pilha", role: "group", "aria-label": "Tema" }, opcaoTema("auto", "Automático", "auto"), opcaoTema("light", "Claro", "sol"), opcaoTema("dark", "Escuro", "lua"))));
   }
 
   /** Cultos das escalas publicadas, de hoje em diante, em que a pessoa serve. */
@@ -2415,7 +2600,7 @@
         const destaques = (m.tags || []).filter((t) => PRINCIPAIS.includes(t));
         const outras = (m.tags || []).filter((t) => !PRINCIPAIS.includes(t)).map((t) => (porId(state.tags, t) || { nome: t }).nome).join(", ");
         return h("li", { class: "musica-linha" },
-          h("button", { class: "linha", onclick: () => editarMusica(m), "aria-label": `${E.rotuloMusica(m)}. Editar` },
+          h("button", { class: "linha", onclick: () => (modoIntegrante() ? (letraDe(m) ? verLetra(m) : m.link ? window.open(m.link, "_blank", "noopener") : avisar("Esta música ainda não tem letra nem link.")) : editarMusica(m)), "aria-label": `${E.rotuloMusica(m)}. ${modoIntegrante() ? "Ver letra" : "Editar"}` },
             h("span", { class: `marcador ${m.tipo === "louvor" ? "louvor" : "hino"}`, "aria-hidden": "true" }, m.tipo === "louvor" ? icone("musica") : m.numero ? `SH ${m.numero}` : "SH"),
             h("span", {},
               h("span", { class: "titulo" }, m.titulo || `Salmos e Hinos nº ${m.numero}`), m.ativo === false ? h("span", { class: "selo neutro", style: "margin-left:var(--e-15)" }, "Fora do rodízio") : null, h("br"),
@@ -2437,8 +2622,8 @@
         h("div", {}, h("h1", {}, "Músicas"), h("p", { class: "muted medida" }, `No culto solene entram Salmos e Hinos marcados como ${nomes(r.soleneTagsHinario)} e louvores marcados como ${nomes(r.soleneTagsLouvor)}.`)),
         h("div", { class: "acoes" },
           h("button", { class: "btn", onclick: compartilharLouvores }, icone("compartilhar"), "Compartilhar louvores"),
-          h("button", { class: "btn", onclick: importarMusicas }, icone("importar"), "Importar"),
-          h("button", { class: "btn primario", onclick: () => editarMusica(null) }, icone("mais"), "Música"))),
+          modoIntegrante() ? null : h("button", { class: "btn", onclick: importarMusicas }, icone("importar"), "Importar"),
+          modoIntegrante() ? null : h("button", { class: "btn primario", onclick: () => editarMusica(null) }, icone("mais"), "Música"))),
       h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Número, título ou trecho da letra", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar por tipo" }, FILTROS.map((f) => h("button", { class: "chip", "aria-pressed": String(ui.filtro === f.id), onclick: () => { ui.filtro = f.id; render(); } }, f.nome, h("span", { class: "conta" }, String(state.musicas.filter(f.fn).length))))),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar pelo uso" }, FILTROS_USO.slice(1).map((f) => {

@@ -769,3 +769,38 @@ test("índice de assuntos: subtema pela faixa e hinos indicados entre parêntese
     assert.equal(n, t.ate + 1, t.nome);
   }
 });
+
+test("domingo: manhã e noite marcadas em separado", () => {
+  const s = D.estadoInicial();
+  const inicio = "2026-10-25";
+  const fim = "2026-11-07";
+  const dom = E.diasDeCulto(s, inicio, fim).find((d) => d.data === "2026-10-25");
+  assert.deepEqual(dom.vagas.map((v) => v.chave), ["2026-10-25@manha", "2026-10-25@noite"]);
+  const ter = E.diasDeCulto(s, inicio, fim).find((d) => d.data === "2026-10-27");
+  assert.deepEqual(ter.vagas.map((v) => v.chave), ["2026-10-27"], "dia de um culto só não se divide");
+
+  const r = { id: E.idResposta("kaio", inicio), pessoaId: "kaio", inicio, fim, dias: ["2026-10-25@noite"], nao: ["2026-10-25@manha", "2026-11-01"], obs: "", em: "x" };
+  s.respostas = [r];
+  assert.equal(E.disponivelEm(s, "kaio", "2026-10-25", "09:00"), "nao");
+  assert.equal(E.disponivelEm(s, "kaio", "2026-10-25", "18:00"), "sim");
+  assert.equal(E.disponivelEm(s, "kaio", "2026-10-25"), "sim", "sem turno: pode em algum");
+  // Marca do dia inteiro (respostas de antes) vale para os dois turnos.
+  assert.equal(E.disponivelEm(s, "kaio", "2026-11-01", "09:00"), "nao");
+  assert.equal(E.disponivelEm(s, "kaio", "2026-11-01", "18:00"), "nao");
+
+  // O culto da noite repete a equipe da manhã: quem não pode de manhã não entra em nenhum dos dois.
+  const esc = E.gerarEscala(s, { inicio: "2026-10-25", fim: "2026-10-25", seed: 3 });
+  const manha = esc.cultos.find((c) => E.turnoDe(c.hora) === "manha");
+  assert.equal(E.disponivelNoCulto(s, esc, manha, "kaio"), "nao");
+  assert.ok(esc.cultos.every((c) => !c.equipe.some((v) => v.pessoaId === "kaio")));
+  // Sem ligação entre os cultos, cada turno vale por si.
+  const noite = esc.cultos.find((c) => E.turnoDe(c.hora) === "noite");
+  assert.equal(E.disponivelNoCulto(s, { cultos: [noite] }, noite, "kaio"), "sim");
+
+  const texto = E.textoResposta(s, r);
+  assert.match(texto, /Posso: Dom, 25\/10 \(noite\)/);
+  assert.match(texto, /Não posso: Dom, 25\/10 \(manhã\)/);
+  const lida = E.lerRespostas(s, texto)[0];
+  assert.deepEqual(lida.dias, ["2026-10-25@noite"]);
+  assert.deepEqual(lida.nao.sort(), ["2026-10-25@manha", "2026-11-01"]);
+});

@@ -1651,8 +1651,10 @@
     if (existente) return { marcas: marcasDe(existente, periodo), trazidas: false };
     const marcas = new Map();
     for (const d of diasParaMarcar(periodo)) {
-      const v = E.disponivelEm(state, pessoaId, d.data);
-      if (v) marcas.set(d.data, v);
+      for (const vaga of d.vagas) {
+        const v = E.disponivelEm(state, pessoaId, d.data, vaga.turno);
+        if (v) marcas.set(vaga.chave, v);
+      }
     }
     return { marcas, trazidas: marcas.size > 0 };
   }
@@ -1662,8 +1664,10 @@
     const marcas = new Map();
     if (!resposta) return marcas;
     for (const d of E.diasDeCulto(state, periodo.inicio, periodo.fim)) {
-      const v = E.estadoNoDia(resposta, d.data);
-      if (v) marcas.set(d.data, v);
+      for (const vaga of d.vagas) {
+        const v = E.estadoNoDia(resposta, d.data, vaga.turno);
+        if (v) marcas.set(vaga.chave, v);
+      }
     }
     return marcas;
   }
@@ -1673,7 +1677,7 @@
   function resumoMarcas(marcas) {
     const sim = comMarca(marcas, "sim").length;
     const nao = comMarca(marcas, "nao").length;
-    if (!sim && !nao) return "nenhum dia marcado";
+    if (!sim && !nao) return "nenhum culto marcado";
     return [sim ? `${sim} posso` : "", nao ? `${nao} não posso` : ""].filter(Boolean).join(" · ");
   }
 
@@ -1714,21 +1718,26 @@
             celulas.push(h("span", { class: "dia-fora", "aria-hidden": "true" }, String(n)));
             continue;
           }
-          const marca = marcas.get(iso);
-          celulas.push(h("button", {
-            type: "button", class: "dia-culto", "data-estado": marca || "",
-            "aria-label": `${E.formatarData(iso, "longa")}, ${dc.cultos.map((c) => `${c.nome} às ${c.hora}`).join(" e ")}: ${TEXTO_MARCA[marca]}. Toque para mudar.`,
-            onclick: () => {
-              const proxima = PROXIMA_MARCA[marca];
-              if (proxima) marcas.set(iso, proxima);
-              else marcas.delete(iso);
-              desenhar();
-              const botao = caixa.querySelector(`[data-dia="${iso}"]`);
-              if (botao) botao.focus();
-              if (aoMudar) aoMudar();
-            },
-            "data-dia": iso,
-          }, h("b", {}, String(n)), h("small", {}, dc.cultos.map((c) => horaCurta(c.hora)).join(" ")), marca === "sim" ? icone("ok") : marca === "nao" ? icone("fechar") : null));
+          // Dia com culto de manhã e de noite: dois botões, um por turno.
+          const botoes = dc.vagas.map((vaga, i) => {
+            const marca = marcas.get(vaga.chave);
+            const turno = vaga.turno ? ` (${vaga.turno === "manha" ? "manhã" : "noite"})` : "";
+            return h("button", {
+              type: "button", class: vaga.turno ? "dia-culto meio" : "dia-culto", "data-estado": marca || "",
+              "aria-label": `${E.formatarData(iso, "longa")}${turno}, ${vaga.cultos.map((c) => `${c.nome} às ${c.hora}`).join(" e ")}: ${TEXTO_MARCA[marca]}. Toque para mudar.`,
+              onclick: () => {
+                const proxima = PROXIMA_MARCA[marca];
+                if (proxima) marcas.set(vaga.chave, proxima);
+                else marcas.delete(vaga.chave);
+                desenhar();
+                const botao = caixa.querySelector(`[data-dia="${vaga.chave}"]`);
+                if (botao) botao.focus();
+                if (aoMudar) aoMudar();
+              },
+              "data-dia": vaga.chave,
+            }, vaga.turno ? null : h("b", {}, String(n)), h("small", {}, vaga.cultos.map((c) => horaCurta(c.hora)).join(" ")), marca === "sim" ? icone("ok") : marca === "nao" ? icone("fechar") : null);
+          });
+          celulas.push(botoes.length > 1 ? h("div", { class: "dia-turnos", role: "group", "aria-label": E.formatarData(iso, "longa") }, h("b", { "aria-hidden": "true" }, String(n)), ...botoes) : botoes[0]);
         }
         return h("div", { class: "mes" },
           h("h3", {}, `${E.MESES[mes][0].toUpperCase()}${E.MESES[mes].slice(1)} de ${ano}`),
@@ -1737,7 +1746,7 @@
       }));
     };
     desenhar();
-    const marcarTodos = (v) => { dias.forEach((d) => marcas.set(d.data, v)); desenhar(); if (aoMudar) aoMudar(); };
+    const marcarTodos = (v) => { dias.forEach((d) => d.vagas.forEach((x) => marcas.set(x.chave, v))); desenhar(); if (aoMudar) aoMudar(); };
     const limpar = () => { marcas.clear(); desenhar(); if (aoMudar) aoMudar(); };
     const botoes = (quem) => h("div", { class: "acoes" },
       h("button", { class: "btn tonal", onclick: () => marcarTodos("sim") }, icone("ok"), `${quem} em todos`),
@@ -1814,9 +1823,9 @@
     const contagem = h("span", {});
     const cal = calendario(periodo, rascunho.marcas, () => atualizar());
     const atualizar = () => {
-      const faltam = cal.dias.filter((d) => !rascunho.marcas.has(d.data)).length;
+      const faltam = cal.dias.flatMap((d) => d.vagas).filter((x) => !rascunho.marcas.has(x.chave)).length;
       contagem.textContent = rascunho.marcas.size ? `Enviar · ${resumoMarcas(rascunho.marcas)}` : "Enviar";
-      aviso.textContent = faltam && rascunho.marcas.size ? `${faltam} ${faltam === 1 ? "dia ficou" : "dias ficaram"} sem marcar.` : "";
+      aviso.textContent = faltam && rascunho.marcas.size ? `${faltam} ${faltam === 1 ? "culto ficou" : "cultos ficaram"} sem marcar.` : "";
     };
     const aviso = h("p", { class: "small muted", "aria-live": "polite" });
     atualizar();
@@ -1827,7 +1836,7 @@
       existente ? h("p", { class: "selo ok a-esquerda selo-grande" }, `Você respondeu em ${E.formatarData(existente.em.slice(0, 10), "curta")}. Pode mudar e enviar de novo.`)
         : rascunho.trazidas ? h("p", { class: "selo neutro a-esquerda selo-grande selo-texto" }, "Já trouxemos o que você marcou antes para alguns destes dias. Confira e envie.") : null,
       h("section", { class: "cartao secao" },
-        h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. Só os dias com culto aparecem para marcar."),
+        h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. No domingo, a manhã e a noite se marcam separadas."),
         legendaMarcas(),
         cal.el,
         cal.botoes("Posso"),

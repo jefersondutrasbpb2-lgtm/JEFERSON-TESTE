@@ -606,6 +606,11 @@
   .dia-culto[data-estado="sim"] small { color: var(--sobre-cor); opacity: 0.9; }
   .dia-culto[data-estado="nao"] { background: var(--erro-suave); border-color: var(--erro); color: var(--erro); }
   .dia-culto[data-estado="nao"] small { color: var(--erro); }
+  .dia-turnos { display: grid; grid-template-rows: auto 1fr 1fr; gap: 3px; min-width: 0; }
+  .dia-turnos > b { text-align: center; font-size: var(--t-sm); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .dia-culto.meio { aspect-ratio: auto; min-height: 28px; grid-auto-flow: column; gap: 3px; border-radius: var(--r-sm, 6px); padding: 0 2px; }
+  .dia-culto.meio b { font-size: var(--t-sm); }
+  .dia-culto.meio svg.i { position: static; width: 11px; height: 11px; }
   .dia-culto svg.i { position: absolute; top: 3px; right: 3px; width: 13px; height: 13px; stroke-width: 3; }
   .barra-envio { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-fixo); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line);
     padding: var(--e-3) max(var(--e-4), env(safe-area-inset-right, 0px)) calc(var(--e-3) + env(safe-area-inset-bottom, 0px)) max(var(--e-4), env(safe-area-inset-left, 0px)); }

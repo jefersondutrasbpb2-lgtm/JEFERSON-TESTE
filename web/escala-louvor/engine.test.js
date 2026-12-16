@@ -329,9 +329,44 @@ test("versão 5: dados antigos passam a sortear só quem marcou que pode", () =>
   s.regras = Object.assign({}, s.regras, { soQuemRespondeu: false });
   delete s.regras.soQuemPode;
   const m = E.migrar(s, D.configuracaoBase());
-  assert.equal(m.versao, 6);
+  assert.equal(m.versao, 7);
   assert.equal(m.regras.soQuemPode, true);
   assert.equal("soQuemRespondeu" in m.regras, false);
+});
+
+test("versão 7: entra o hinário completo, fora do rodízio, sem mexer no que a igreja já tem", () => {
+  const s = D.estadoInicial();
+  s.versao = 6;
+  // Simula os dados reais de antes desta versão: só a coletânea da igreja (108 hinos), sem o
+  // hinário completo que agora mora nas mesmas listas de dados-iniciais.js.
+  s.musicas = s.musicas.filter((m) => m.tipo !== "hino" || m.ativo !== false);
+  const antes = s.musicas.filter((m) => m.tipo === "hino").length;
+  assert.equal(antes, 108, "a coletânea da igreja, antes de importar o hinário completo");
+  // Hino já na coletânea, sem autor/vídeo: a importação completa só o que estiver vazio.
+  const sh51 = E.porId(s.musicas, "sh51");
+  sh51.titulo = "Deus Cuidará de Ti"; // como a igreja mantém hoje, sem acento
+  const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
+  assert.equal(m.versao, 7);
+  const hinos = m.musicas.filter((x) => x.tipo === "hino");
+  assert.equal(hinos.length, 650, "os 650 números do hinário");
+  assert.equal(hinos.filter((x) => x.numero === "51").length, 1, "não duplica o que já existia");
+  const sh51depois = E.porId(m.musicas, "sh51");
+  assert.equal(sh51depois.titulo, "Deus Cuidará de Ti", "o título da igreja não muda");
+  assert.equal(sh51depois.autor, "M. Porto Filho", "preenche o autor, que estava vazio");
+  assert.match(sh51depois.link, /^https:\/\/youtu\.be\//);
+  assert.equal(sh51depois.ativo, true, "continua no rodízio");
+  // Hino novo (fora da coletânea): entra desativado, com autor e vídeo (a letra vive à parte, em letras-sh.js).
+  const novo = hinos.find((x) => x.numero === "100");
+  assert.equal(novo.ativo, false, "fora do rodízio até alguém ativar");
+  assert.equal(novo.titulo, "O Gólgota");
+  assert.equal(novo.autor, "J. G. da Rocha");
+  assert.match(novo.link, /^https:\/\/youtu\.be\//);
+  // Tema e subtema continuam vindo só do número (nenhuma tag nova foi inventada).
+  assert.equal(E.temaDoHino(novo).nome, "Jesus Cristo");
+  assert.deepEqual(novo.tags, []);
+  // De novo não acrescenta nada (versão já é 7).
+  const de_novo = E.migrar(m, D.configuracaoBase(), D.repertorio());
+  assert.equal(de_novo.musicas.filter((x) => x.tipo === "hino").length, 650);
 });
 
 test("disponibilidade pelo WhatsApp: o código vai e volta", () => {
@@ -631,7 +666,7 @@ test("a migração completa a seção Trindade do Salmos e Hinos sem duplicar", 
   s.musicas = s.musicas.filter((m) => !["sh32", "sh33", "sh34", "sh35", "sh228"].includes(m.id));
   E.porId(s.musicas, "sh30").titulo = "";
   const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
-  assert.equal(m.versao, 6);
+  assert.equal(m.versao, 7);
   for (const id of ["sh32", "sh33", "sh34", "sh35", "sh228"]) assert.ok(E.porId(m.musicas, id), id);
   assert.equal(E.porId(m.musicas, "sh30").titulo, "Vem, ó Todo-Poderoso!");
   assert.equal(m.musicas.filter((x) => x.id === "sh29").length, 1);
@@ -702,7 +737,7 @@ test("versão 4: entra a coletânea, sem duplicar, e completa o 232 e o 247", ()
   s.musicas.push({ id: "m-manual", tipo: "hino", numero: "640", titulo: "Castelo Forte", tags: [] });
   const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
   const hinos = m.musicas.filter((x) => x.tipo === "hino");
-  assert.equal(m.versao, 6);
+  assert.equal(m.versao, 7);
   assert.equal(hinos.filter((x) => x.numero === "640").length, 1, "não duplica hino que a igreja já tinha");
   assert.equal(hinos.filter((x) => x.numero === "29").length, 1);
   assert.equal(E.porId(m.musicas, "sh247").titulo, "Santo! Santo! Santo!");

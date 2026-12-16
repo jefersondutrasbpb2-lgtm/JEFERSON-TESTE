@@ -1322,6 +1322,17 @@
       s.regras.primeiroHinoTags = s.regras.primeiroHinoTags || (s.regras.soleneTagsHinario && s.regras.soleneTagsHinario.length ? s.regras.soleneTagsHinario.slice() : ["trinitario"]);
       s.cultos = s.cultos.map((c) => (c.musicas && Number(c.musicas.hino) === 1 && Number(c.musicas.louvor) === 3 ? Object.assign({}, c, { musicas: { hino: 2, louvor: 2 } }) : c));
     }
+    // Versão 7: entra o hinário completo (nº 1 a 650, de salmosehinos.com.br), fora do rodízio
+    // (ativo:false); os hinos já na coletânea só ganham autor e vídeo, se estiverem vazios.
+    if ((Number(state.versao) || 0) < 7 && repertorioBase) {
+      for (const m of repertorioBase) {
+        if (m.tipo !== "hino" || !m.numero) continue;
+        const atual = s.musicas.find((x) => x.tipo === "hino" && String(x.numero) === String(m.numero));
+        if (!atual) { s.musicas.push(Object.assign({}, m)); continue; }
+        if (!atual.autor && m.autor) atual.autor = m.autor;
+        if (!atual.link && m.link) atual.link = m.link;
+      }
+    }
     // Versão 5: o sorteio passa a usar só quem marcou "posso" no dia.
     if ((Number(state.versao) || 0) < 5) {
       s.regras.soQuemPode = true;
@@ -1330,7 +1341,7 @@
     delete s.liturgias;
     delete s.oficiais;
     delete s.exemplo;
-    s.versao = 6;
+    s.versao = 7;
     return s;
   }
 

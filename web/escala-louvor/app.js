@@ -2107,15 +2107,27 @@
   /** Culto em modo leitura: equipe por função e músicas, com letra e vídeo quando houver. */
   function verCultoLeitura(escala, culto) {
     const fonte = E.liderDe(escala, culto) || culto;
-    const equipe = E.equipePorFuncao(fonte).map((g) => h("li", {}, h("div", { class: "linha" },
-      h("span", { class: "encolhe" }, h("span", { class: "t" }, E.nomeFuncao(state, g.funcao)), h("br"),
-        h("span", { class: "s small muted" }, g.vagas.map((v) => (porId(state.pessoas, v.pessoaId) || {}).nome || "a definir").join(", "))))));
+    // uma linha por pessoa: nome em destaque, função embaixo; vagas vazias viram uma só linha "Vaga aberta"
+    const eu = pessoaDoAparelho();
+    const equipe = [];
+    E.equipePorFuncao(fonte).forEach((g) => {
+      const funcao = E.nomeFuncao(state, g.funcao);
+      let vazias = 0;
+      g.vagas.forEach((v) => {
+        const p = porId(state.pessoas, v.pessoaId);
+        if (!p) { vazias++; return; }
+        equipe.push(h("li", {}, h("div", { class: "linha", "aria-current": eu && eu.id === p.id ? "true" : null }, avatar(p),
+          h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, p.nome, eu && eu.id === p.id ? " (você)" : ""), h("span", { class: "sub" }, funcao)))));
+      });
+      if (vazias) equipe.push(h("li", {}, h("div", { class: "linha vaga-aberta" }, h("span", { class: "avatar vazio", "aria-hidden": "true" }, "?"),
+        h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, vazias > 1 ? `${vazias} vagas abertas` : "Vaga aberta"), h("span", { class: "sub" }, funcao)))));
+    });
     const musicas = (fonte.musicas || []).map((m, k) => {
       const mu = porId(state.musicas, m.id);
       const momento = E.momentoDaMusica(fonte, k);
-      return h("li", {}, h("div", { class: "linha" },
-        h("span", { class: "encolhe" }, momento && momento.nome ? h("span", { class: "s small muted" }, momento.nome) : null, momento && momento.nome ? h("br") : null,
-          h("span", { class: "t" }, mu ? E.rotuloMusica(mu) : "a definir")),
+      return h("li", {}, h("div", { class: "linha" }, h("span", { class: "avatar ordem", "aria-hidden": "true" }, String(k + 1)),
+        h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, mu ? E.rotuloMusica(mu) : "A definir"),
+          momento && momento.nome ? h("span", { class: "sub" }, momento.nome) : null),
         mu && mu.link ? h("a", { class: "btn texto", href: mu.link, target: "_blank", rel: "noopener" }, icone("play"), "Ouvir") : null));
     });
     painel({

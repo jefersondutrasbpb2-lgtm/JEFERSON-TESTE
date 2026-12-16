@@ -1315,6 +1315,19 @@
    * liturgia nem oficiais: cada culto tem só equipe e músicas) e completa
    * campos novos.
    */
+  /** Grupos da visão "Para escolher": músicas que cantam a Bíblia, a cruz e a obra de Cristo, a pessoa de Cristo e a graça. */
+  const GRUPOS_ESCOLHER = [
+    { id: "biblia", nome: "Cantam a Bíblia", explica: "A letra segue de perto um texto das Escrituras." },
+    { id: "cruz", nome: "A cruz e a obra de Cristo", explica: "O sacrifício de Cristo, o sangue, a redenção e a Ceia." },
+    { id: "cristo", nome: "A pessoa de Cristo, a ressurreição e a graça", explica: "Quem Cristo é, a vitória sobre a morte e a salvação pela graça." },
+  ];
+  function grupoParaEscolher(m) {
+    const t = (m && m.tags) || [];
+    if (t.includes("biblica")) return "biblia";
+    if (!(t.includes("cristocentrico") && t.includes("doutrinario"))) return null;
+    return t.includes("cruz") || t.includes("ceia") ? "cruz" : "cristo";
+  }
+
   function migrar(state, base, repertorioBase) {
     state = state || {};
     const s = Object.assign({}, base, state);
@@ -1393,10 +1406,20 @@
       s.regras.soQuemPode = true;
       delete s.regras.soQuemRespondeu;
     }
+    // Versão 8: marca "Canta a Bíblia" (só acrescenta; nada é removido nem renomeado).
+    if ((Number(state.versao) || 0) < 8) {
+      if (!s.tags.some((t) => t.id === "biblica")) s.tags = s.tags.concat([{ id: "biblica", nome: "Canta a Bíblia" }]);
+      const marcar = (titulo, tags) => {
+        const m = s.musicas.find((x) => x.tipo === "louvor" && normalizar(x.titulo) === normalizar(titulo));
+        if (m) m.tags = (m.tags || []).concat(tags.filter((t) => !(m.tags || []).includes(t)));
+      };
+      for (const t of ["Colossenses 1", "Efésios 1", "Isaías 53", "Canção aos filipenses", "Quem nos separará?"]) marcar(t, ["biblica"]);
+      marcar("Nenhuma condenação há", ["biblica", "cristocentrico", "doutrinario"]);
+    }
     delete s.liturgias;
     delete s.oficiais;
     delete s.exemplo;
-    s.versao = 7;
+    s.versao = 8;
     return s;
   }
 
@@ -1411,7 +1434,7 @@
     gerarEscala, preencherCulto, adicionarCultoExtra, sortearCampo, sortearCulto, colocarMusica, moverMusica,
     adicionarVaga, removerVaga, adicionarMusica, removerMusica, esvaziarEscala, TEMAS_HINARIO, temaDoHino, subtemaDoHino, tambemServeEm, hinoNoAssunto,
     validarEscala, resumoPessoas, equipePorFuncao, textoWhatsApp,
-    lerListaMusicas, lerTags, migrar,
+    lerListaMusicas, lerTags, migrar, grupoParaEscolher, GRUPOS_ESCOLHER,
     respostaDe, disponivelEm, disponivelNoCulto, estadoNoDia, turnoDe, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
     cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,

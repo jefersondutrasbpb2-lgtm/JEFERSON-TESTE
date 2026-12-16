@@ -160,6 +160,10 @@
   [hidden] { display: none !important; }
   @media (min-width: 760px) { .painel-inicio > .largo-2 { order: -1; } } /* no computador o próximo culto abre o painel; no celular, o que pede ação */
   @media (max-width: 759px) { .so-largo { display: none !important; } }
+  .grupo-escolher + .grupo-escolher { border-top: 6px solid var(--surface-2); }
+  .grupo-escolher > header { padding: var(--e-4) var(--e-4) var(--e-2); border-bottom: 1px solid var(--line); }
+  .grupo-escolher h2 { font-size: var(--t-lg); display: flex; align-items: center; gap: var(--e-2); }
+  .grupo-escolher p { font-size: var(--t-sm); color: var(--muted); margin-top: var(--e-05); }
   main { overflow-x: clip; } /* fileiras com rolagem lateral não empurram a página */
   button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
   button { cursor: pointer; }

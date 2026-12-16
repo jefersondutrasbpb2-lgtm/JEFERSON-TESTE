@@ -329,7 +329,7 @@ test("versão 5: dados antigos passam a sortear só quem marcou que pode", () =>
   s.regras = Object.assign({}, s.regras, { soQuemRespondeu: false });
   delete s.regras.soQuemPode;
   const m = E.migrar(s, D.configuracaoBase());
-  assert.equal(m.versao, 7);
+  assert.equal(m.versao, 8);
   assert.equal(m.regras.soQuemPode, true);
   assert.equal("soQuemRespondeu" in m.regras, false);
 });
@@ -346,7 +346,7 @@ test("versão 7: entra o hinário completo, fora do rodízio, sem mexer no que a
   const sh51 = E.porId(s.musicas, "sh51");
   sh51.titulo = "Deus Cuidará de Ti"; // como a igreja mantém hoje, sem acento
   const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
-  assert.equal(m.versao, 7);
+  assert.equal(m.versao, 8);
   const hinos = m.musicas.filter((x) => x.tipo === "hino");
   assert.equal(hinos.length, 650, "os 650 números do hinário");
   assert.equal(hinos.filter((x) => x.numero === "51").length, 1, "não duplica o que já existia");
@@ -666,7 +666,7 @@ test("a migração completa a seção Trindade do Salmos e Hinos sem duplicar", 
   s.musicas = s.musicas.filter((m) => !["sh32", "sh33", "sh34", "sh35", "sh228"].includes(m.id));
   E.porId(s.musicas, "sh30").titulo = "";
   const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
-  assert.equal(m.versao, 7);
+  assert.equal(m.versao, 8);
   for (const id of ["sh32", "sh33", "sh34", "sh35", "sh228"]) assert.ok(E.porId(m.musicas, id), id);
   assert.equal(E.porId(m.musicas, "sh30").titulo, "Vem, ó Todo-Poderoso!");
   assert.equal(m.musicas.filter((x) => x.id === "sh29").length, 1);
@@ -737,7 +737,7 @@ test("versão 4: entra a coletânea, sem duplicar, e completa o 232 e o 247", ()
   s.musicas.push({ id: "m-manual", tipo: "hino", numero: "640", titulo: "Castelo Forte", tags: [] });
   const m = E.migrar(s, D.configuracaoBase(), D.repertorio());
   const hinos = m.musicas.filter((x) => x.tipo === "hino");
-  assert.equal(m.versao, 7);
+  assert.equal(m.versao, 8);
   assert.equal(hinos.filter((x) => x.numero === "640").length, 1, "não duplica hino que a igreja já tinha");
   assert.equal(hinos.filter((x) => x.numero === "29").length, 1);
   assert.equal(E.porId(m.musicas, "sh247").titulo, "Santo! Santo! Santo!");
@@ -819,4 +819,20 @@ test("encontrar substituto: candidatos explicam a ordem", () => {
   // Quem já serve mais vezes nunca vem antes de quem serve menos, entre os livres de restrição e titulares.
   const livres = cands.filter((c) => !c.bloqueio && !c.apoio);
   for (let i = 1; i < livres.length; i++) assert.ok(livres[i - 1].score <= livres[i].score);
+});
+
+test("versão 8: marca 'Canta a Bíblia' só acrescenta, e os grupos para escolher", () => {
+  const s = E.migrar({ versao: 7, tags: [{ id: "cristocentrico", nome: "Cristocêntrico" }], musicas: [
+    { id: "a", tipo: "louvor", titulo: "Nenhuma condenação há", tags: ["adoracao"] },
+    { id: "b", tipo: "louvor", titulo: "Colossenses 1", tags: ["cristocentrico", "doutrinario"] },
+    { id: "c", tipo: "louvor", titulo: "Nada além do sangue", tags: ["cruz", "cristocentrico", "doutrinario"] },
+    { id: "d", tipo: "louvor", titulo: "Porque Ele vive", tags: ["cristocentrico", "doutrinario"] },
+    { id: "e", tipo: "louvor", titulo: "Meu prazer", tags: ["adoracao"] },
+  ] }, D.configuracaoBase());
+  assert.equal(s.versao, 8);
+  assert.ok(s.tags.some((t) => t.id === "biblica") && s.tags.some((t) => t.id === "cristocentrico"));
+  assert.deepEqual(s.musicas[0].tags, ["adoracao", "biblica", "cristocentrico", "doutrinario"]);
+  assert.deepEqual(s.musicas.map(E.grupoParaEscolher), ["biblia", "biblia", "cruz", "cristo", null]);
+  const de_novo = E.migrar(s, D.configuracaoBase());
+  assert.deepEqual(de_novo.musicas[1].tags, ["cristocentrico", "doutrinario", "biblica"]);
 });

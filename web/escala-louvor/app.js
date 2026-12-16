@@ -2581,6 +2581,7 @@
   function telaMusicas() {
     const FILTROS = [
       { id: "todas", nome: "Todas", fn: () => true },
+      { id: "escolher", nome: "Para escolher", fn: (m) => !!E.grupoParaEscolher(m) && m.ativo !== false },
       { id: "hino", nome: "Salmos e Hinos", fn: (m) => m.tipo === "hino" },
       { id: "louvor", nome: "Louvores", fn: (m) => m.tipo === "louvor" },
       { id: "solene", nome: "Aptas ao solene", fn: (m) => E.aptaSolene(state, m) && m.ativo !== false },
@@ -2611,7 +2612,7 @@
       const naLetra = qq.length >= 4 ? base.filter((m) => !noTitulo.includes(m) && (() => { const t = trechoDaLetra(m, qq); if (t) trechos.set(m.id, t); return !!t; })()).sort(ORDENS[ui.ordemMusicas] || padrao) : [];
       const itens = noTitulo.concat(naLetra);
       contagem.textContent = `${itens.length} de ${state.musicas.length} músicas`;
-      lista.replaceChildren(itens.length ? h("ul", { class: "lista" }, itens.map((m) => {
+      const linhaM = (m) => {
         const u = usos[m.id] || {};
         const temas = (m.tags || []).map((t) => (porId(state.tags, t) || { nome: t }).nome).join(", ");
         const vezes = u.dias90 ? u.dias90.size : 0;
@@ -2630,7 +2631,15 @@
           h("span", { style: "display:flex;margin-right:var(--e-2)" },
             letraDe(m) ? h("button", { class: "btn icone", "aria-label": `Letra de ${E.rotuloMusica(m)}`, title: "Letra", onclick: () => verLetra(m) }, icone("livro")) : null,
             m.link ? h("a", { class: "btn icone", href: m.link, target: "_blank", rel: "noopener", "aria-label": `Ouvir ${m.titulo} no YouTube` }, icone("play")) : null));
-      })) : h("div", { class: "estado-vazio sem-borda" }, h("span", { class: "estado-vazio-icone" }, icone("busca")), h("p", {}, state.musicas.length ? "Nenhuma música com essa busca ou filtro." : "Repertório vazio. Importe a lista de Salmos e Hinos e a de louvores.")));
+      };
+      // "Para escolher": as músicas cristocêntricas e doutrinárias, separadas pelo que cantam.
+      const emGrupos = () => E.GRUPOS_ESCOLHER.map((g) => {
+        const doGrupo = itens.filter((m) => E.grupoParaEscolher(m) === g.id);
+        return doGrupo.length ? h("section", { class: "grupo-escolher" },
+          h("header", {}, h("h2", {}, g.nome, h("span", { class: "selo neutro" }, String(doGrupo.length))), h("p", {}, g.explica)),
+          h("ul", { class: "lista" }, doGrupo.map(linhaM))) : null;
+      });
+      lista.replaceChildren(itens.length ? (ui.filtro === "escolher" ? h("div", {}, emGrupos()) : h("ul", { class: "lista" }, itens.map(linhaM))) : h("div", { class: "estado-vazio sem-borda" }, h("span", { class: "estado-vazio-icone" }, icone("busca")), h("p", {}, state.musicas.length ? "Nenhuma música com essa busca ou filtro." : "Repertório vazio. Importe a lista de Salmos e Hinos e a de louvores.")));
     };
     desenhar();
     if (!window.EscalaLetras) carregarLetras().then(() => { if (ui.tela === "musicas") desenhar(); }).catch(() => { /* sem letras: a lista funciona igual */ });

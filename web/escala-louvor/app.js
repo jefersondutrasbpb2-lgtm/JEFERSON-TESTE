@@ -15,7 +15,7 @@
   const E = window.EscalaEngine;
   const D = window.EscalaDados;
   const TELAS = [
-    { id: "inicio", nome: "Início", icone: "inicio" },
+    { id: "inicio", nome: "Painel", icone: "inicio" },
     { id: "escala", nome: "Escala", icone: "escala" },
     { id: "agenda", nome: "Agenda", icone: "agenda" },
     { id: "disponibilidade", nome: "Disponibilidade", icone: "certo" },
@@ -27,11 +27,11 @@
     // Telas do integrante (quem não é da liderança, ou a liderança em "Ver como integrante").
     { id: "meu", nome: "Início", icone: "inicio" },
     { id: "servir", nome: "Escala", icone: "escala" },
-    { id: "mais", nome: "Mais", icone: "mais" },
+    { id: "mais", nome: "Mais", icone: "menu" },
   ];
   const NAV_INTEGRANTE = [["meu", "Início", "inicio"], ["disponibilidade", "Disponível", "certo"], ["servir", "Escala", "escala"], ["musicas", "Músicas", "musica"], ["mais", "Mais", "menu"]];
   const NAV_LATERAL = ["inicio", "escala", "agenda", "disponibilidade", "musicas", "equipe"];
-  const NAV_CELULAR = ["inicio", "escala", "agenda", "musicas", "equipe"]; // disponibilidade: botões no Início e na Agenda
+  const NAV_CELULAR = ["inicio", "escala", "agenda", "musicas", "mais"]; // equipe, disponibilidade e ajustes: na tela Mais
   const MOBILE = "(max-width: 759px)";
 
   let state = null;
@@ -634,7 +634,7 @@
   function render() {
     const integ = modoIntegrante();
     if (integ && ["inicio", "escala", "agenda", "equipe", "ajustes"].includes(ui.tela)) ui.tela = ui.tela === "escala" ? "servir" : ui.tela === "ajustes" ? "mais" : "meu";
-    if (!integ && ["meu", "servir", "mais"].includes(ui.tela)) ui.tela = "inicio";
+    if (!integ && ["meu", "servir"].includes(ui.tela)) ui.tela = "inicio";
     const semNav = ui.tela === "louvores" || (!integ && ui.tela === "disponibilidade");
     document.body.classList.toggle("sem-nav", semNav);
     document.body.classList.toggle("so-lista", ui.tela === "louvores");
@@ -806,14 +806,14 @@
     const escala = escalaDoInicio();
     const igreja = (state.igreja && state.igreja.nome) || "";
     const cab = h("div", { class: "cabecalho" },
-      h("div", {}, h("h1", {}, "Visão geral"), h("p", { class: "muted" }, `${E.formatarData(hoje(), "longa")}${igreja ? ` · ${igreja}` : ""}`)),
+      h("div", {}, h("p", { class: "muted" }, `${E.formatarData(hoje(), "longa")}${igreja ? ` · ${igreja}` : ""}`), h("h1", {}, "Painel da liderança")),
       h("div", { class: "acoes" },
-        h("button", { class: "btn tonal", onclick: () => irPara("disponibilidade") }, icone("certo"), "Minha disponibilidade"),
-        h("button", { class: "btn texto", onclick: () => { ui.comoIntegrante = true; irPara("meu"); } }, icone("pessoa"), "Ver como integrante"),
+        h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala"),
         h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"),
-        h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala")));
+        h("button", { class: "btn texto so-largo", onclick: () => irPara("disponibilidade") }, icone("certo"), "Minha disponibilidade"),
+        h("button", { class: "btn texto so-largo", onclick: () => { ui.comoIntegrante = true; irPara("meu"); } }, icone("pessoa"), "Ver como integrante")));
     if (!escala && state.escalas.length) {
-      return h("div", { class: "tela" }, cab, h("div", { class: "painel-inicio" }, cartaoProximo(), cartaoDisponibilidade(), cartaoRepertorio()));
+      return h("div", { class: "tela" }, cab, h("div", { class: "painel-inicio" }, cartaoDisponibilidade(), cartaoProximo(), cartaoRepertorio()));
     }
     if (!escala) {
       return h("div", { class: "tela" }, cab,
@@ -825,7 +825,8 @@
     const avisos = avisosQueVem(escala).sort(porNivel);
     const conta = contarAvisos(avisos);
     const integrantes = integrantesDe(escala);
-    const cards = [cartaoProximo(), cartaoVigente(escala, conta, integrantes), cartaoPendencias(escala, avisos, conta), cartaoDisponibilidade(), cartaoRepertorio()];
+    // ordem do que pede ação: respostas, pendências, próximo culto; depois o resumo da escala
+    const cards = [cartaoDisponibilidade(), cartaoPendencias(escala, avisos, conta), cartaoProximo(), cartaoVigente(escala, conta, integrantes), cartaoRepertorio()];
     return h("div", { class: "tela" }, cab, h("div", { class: "painel-inicio" }, cards));
   }
 
@@ -922,7 +923,7 @@
         icone("dir")));
     });
     return h("section", { class: "cartao" },
-      h("div", { class: "cartao-cab" }, h("h2", {}, icone("alerta"), "A resolver"), lista.length ? h("span", { class: `selo ${conta.temErro ? "erro" : "alerta"}` }, String(lista.length)) : null),
+      h("div", { class: "cartao-cab" }, h("h2", {}, icone("alerta"), "Precisa de atenção"), lista.length ? h("span", { class: `selo ${conta.temErro ? "erro" : "alerta"}` }, String(lista.length)) : null),
       lista.length
         ? [h("ul", { class: "lista-compacta recuo-topo-2" }, itens), lista.length > 5 ? h("div", { class: "rodape-cartao" }, h("button", { class: "btn texto", onclick: () => verAvisos(escala, avisos) }, `Ver todas (${lista.length})`)) : null]
         : h("div", { class: "secao" }, h("p", { class: "linha-icone texto-ok" }, icone("certo"), "Nada a resolver."), h("p", { class: "small muted" }, conta.espera.length ? "As vagas vazias só esperam a equipe marcar a disponibilidade." : "Todas as funções e músicas estão definidas e seguem as regras.")),
@@ -949,9 +950,9 @@
         faltam.length ? h("p", { class: "small" }, h("span", { class: "muted" }, "Faltam: "), faltam.map((p) => p.nome.split(" ")[0]).join(", ")) : h("p", { class: "small texto-ok forte" }, "Todos responderam.")),
       h("div", { class: "rodape-cartao" },
         faltam.length ? h("button", { class: "btn primario", onclick: () => lembrarQuemFalta(periodo, faltam) }, icone("whatsapp"), "Lembrar quem falta") : null,
-        h("button", { class: faltam.length ? "btn tonal" : "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
+        h("button", { class: faltam.length ? "btn tonal so-largo" : "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
         h("button", { class: "btn tonal", onclick: () => pedirNoWhatsApp(periodo, dias) }, icone("enviar"), "Pedir no WhatsApp"),
-        h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Ver agenda")));
+        h("button", { class: "btn texto so-largo", onclick: () => irPara("agenda") }, "Ver agenda")));
   }
 
   function cartaoRepertorio() {
@@ -1040,8 +1041,8 @@
     };
 
     return h("div", { class: "tela" },
-      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Escala"), h("p", { class: "muted" }, "Toque numa pessoa ou música para trocar; use + Pessoa e + Música para acrescentar.")),
-        h("div", { class: "acoes" }, botaoArquivo(), h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"), h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala"))),
+      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Escala"), h("p", { class: "muted so-largo" }, "Toque numa pessoa ou música para trocar; use + Pessoa e + Música para acrescentar.")),
+        h("div", { class: "acoes" }, h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala"), h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"), botaoArquivo())),
       cumprida ? h("div", { class: "faixa info", role: "status" }, icone("arquivo"),
         h("span", {}, h("b", {}, "Escala cumprida."), " Ela fica guardada no arquivo e não aparece mais no início nem no calendário."),
         E.escalasAtivas(state, hoje()).length ? h("button", { class: "btn tonal", onclick: () => { ui.escalaId = E.escalasAtivas(state, hoje())[0].id; render(); } }, "Ver a escala atual") : null) : null,
@@ -2068,10 +2069,16 @@
     return h("div", { class: "tela tela-integrante" },
       h("h1", {}, "Mais"),
       h("ul", { class: "lista cartao" },
-        eu ? linha(eu.nome, "Não é você? Toque para trocar", () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } irPara("meu"); }, "pessoa") : null,
+        eu && modoIntegrante() ? linha(eu.nome, "Não é você? Toque para trocar", () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } irPara("meu"); }, "pessoa") : null,
         linha("Lista de louvores", "Os louvores cantados nos últimos 30 dias", () => irPara("louvores"), "lista"),
         ui.instalar ? linha("Instalar no celular", "Abre como aplicativo, sem o navegador", async () => { ui.instalar.prompt(); ui.instalar = null; }, "instalar") : null,
-        ui.coordena
+        ui.coordena && !ui.comoIntegrante ? [
+          linha("Equipe", `${state.pessoas.filter((p) => p.ativo !== false).length} pessoas · funções e datas fora`, () => irPara("equipe"), "pessoas"),
+          linha("Minha disponibilidade", "Marcar os dias em que posso servir", () => irPara("disponibilidade"), "certo"),
+          linha("Ver como integrante", "O app do jeito que a equipe vê", () => { ui.comoIntegrante = true; irPara("meu"); }, "pessoa"),
+          linha("Ajustes", "Cultos da semana, regras, lixeira e cópias de segurança", () => irPara("ajustes"), "ajustes"),
+          servidor && servidor.user.sair ? linha("Sair da liderança", "Este aparelho deixa de editar", sairLideranca, "seta") : null]
+        : ui.coordena
           ? linha("Voltar à liderança", "Sair da visão de integrante", () => { ui.comoIntegrante = false; irPara("inicio"); }, "ajustes")
           : servidor && servidor.user.entrar ? linha("Entrar como liderança", "Para quem organiza a escala (com PIN)", entrarLideranca, "ajustes") : null),
       h("section", {}, h("h2", { class: "rotulo" }, "Aparência"),

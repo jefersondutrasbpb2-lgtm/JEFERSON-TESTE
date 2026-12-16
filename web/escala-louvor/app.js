@@ -892,6 +892,7 @@
         h("div", { class: n ? (conta.temErro ? "erro" : "alerta") : "ok" }, h("b", {}, String(n)), h("span", {}, "a resolver"))),
       conta.espera.length ? h("p", { class: "linha-espera" }, icone("relogio"), vagasTexto(conta.espera.length)) : null,
       h("div", { class: "rodape-cartao" },
+        publicada(escala) ? null : h("button", { class: "btn primario", onclick: () => publicarEscala(escala) }, icone("enviar"), "Publicar"),
         h("button", { class: "btn zap cresce", onclick: () => enviarWhatsApp(escala) }, icone("whatsapp"), "Enviar no WhatsApp"),
         h("button", { class: "btn", onclick: () => irPara("escala") }, "Ver escala")));
   }
@@ -919,7 +920,9 @@
     const periodo = pedidoAtual();
     const dias = diasParaMarcar(periodo);
     const ativas = state.pessoas.filter((p) => p.ativo !== false);
-    const resp = ativas.filter((p) => (state.respostas || []).some((r) => r.id === E.idResposta(p.id, periodo.inicio))).length;
+    const respondeu = (p) => (state.respostas || []).some((r) => r.id === E.idResposta(p.id, periodo.inicio));
+    const resp = ativas.filter(respondeu).length;
+    const faltam = ativas.filter((p) => !respondeu(p)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     const pct = ativas.length ? Math.round((resp / ativas.length) * 100) : 0;
     return h("section", { class: "cartao" },
       h("div", { class: "cartao-cab" }, h("h2", {}, icone("agenda"), "Disponibilidade")),
@@ -927,9 +930,11 @@
         h("p", { class: "small muted" }, `Pedido de ${E.formatarPeriodo(periodo.inicio, periodo.fim)}`),
         h("div", { class: "progresso", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": ativas.length, "aria-valuenow": resp, "aria-label": "Respostas" },
           h("div", { class: "barra" }, h("span", { style: `width:${pct}%` })),
-          h("span", { class: "small" }, h("b", {}, `${resp} de ${ativas.length}`), " responderam"))),
+          h("span", { class: "small" }, h("b", {}, `${resp} de ${ativas.length}`), " responderam")),
+        faltam.length ? h("p", { class: "small" }, h("span", { class: "muted" }, "Faltam: "), faltam.map((p) => p.nome.split(" ")[0]).join(", ")) : h("p", { class: "small texto-ok forte" }, "Todos responderam.")),
       h("div", { class: "rodape-cartao" },
-        h("button", { class: "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
+        faltam.length ? h("button", { class: "btn primario", onclick: () => lembrarQuemFalta(periodo, faltam) }, icone("whatsapp"), "Lembrar quem falta") : null,
+        h("button", { class: faltam.length ? "btn tonal" : "btn primario", onclick: () => irPara("disponibilidade") }, icone("certo"), "Marcar minha disponibilidade"),
         h("button", { class: "btn tonal", onclick: () => pedirNoWhatsApp(periodo, dias) }, icone("enviar"), "Pedir no WhatsApp"),
         h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Ver agenda")));
   }
@@ -2199,6 +2204,26 @@
         mudou(() => { state.pedido = { inicio: f.inicio, fim: f.fim }; });
       } }, "Salvar")],
       foco: ".acoes .btn",
+    });
+  }
+
+  /** Lembrete só para quem ainda não respondeu, pronto para o grupo ou para mandar a cada um. */
+  function lembrarQuemFalta(periodo, faltam) {
+    const link = (state.igreja && state.igreja.link) || "";
+    const texto = [
+      `🙏 *Disponibilidade do louvor* · _${E.formatarPeriodo(periodo.inicio, periodo.fim)}_`,
+      "",
+      `Ainda falta marcar: ${faltam.map((p) => p.nome).join(", ")}.`,
+      "Quem não marcar um dia não entra na escala nele.",
+      link ? `É rapidinho: ${link}#disponibilidade` : "Respondam aqui com os dias em que podem e os que não podem.",
+    ].join("\n");
+    const pre = h("pre", { class: "texto" }, texto);
+    painel({
+      titulo: `Lembrar ${faltam.length} ${faltam.length === 1 ? "pessoa" : "pessoas"}`,
+      sub: "Mensagem só com quem ainda não respondeu.",
+      corpo: pre,
+      rodape: () => [h("button", { class: "btn" , onclick: () => copiar(texto, pre) }, icone("copiar"), "Copiar"), h("button", { class: "btn zap", onclick: () => compartilharTexto(texto, pre) }, icone("whatsapp"), "Enviar")],
+      foco: "footer .btn.zap",
     });
   }
 

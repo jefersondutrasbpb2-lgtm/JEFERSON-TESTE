@@ -772,6 +772,7 @@
   }
 
   function vigencia(escala) {
+    if (escala.especial) return "Culto especial";
     if (escala.inicio <= hoje() && escala.fim >= hoje()) return "Em vigor";
     return escala.inicio > hoje() ? "Próxima escala" : "Cumprida";
   }
@@ -794,6 +795,7 @@
       h("div", {}, h("h1", {}, "Visão geral"), h("p", { class: "muted" }, `${E.formatarData(hoje(), "longa")}${igreja ? ` · ${igreja}` : ""}`)),
       h("div", { class: "acoes" },
         h("button", { class: "btn tonal", onclick: () => irPara("disponibilidade") }, icone("certo"), "Minha disponibilidade"),
+        h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"),
         h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala")));
     if (!escala && state.escalas.length) {
       return h("div", { class: "tela" }, cab, h("div", { class: "painel-inicio" }, cartaoProximo(), cartaoDisponibilidade(), cartaoRepertorio()));
@@ -997,7 +999,7 @@
 
     return h("div", { class: "tela" },
       h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Escala"), h("p", { class: "muted" }, "Toque numa pessoa ou música para trocar; use + Pessoa e + Música para acrescentar.")),
-        h("div", { class: "acoes" }, botaoArquivo(), h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala"))),
+        h("div", { class: "acoes" }, botaoArquivo(), h("button", { class: "btn texto", onclick: cultoEspecialNovo }, icone("mais"), "Culto especial"), h("button", { class: "btn", onclick: novaEscala }, icone("calendarioMais"), "Nova escala"))),
       cumprida ? h("div", { class: "faixa info", role: "status" }, icone("arquivo"),
         h("span", {}, h("b", {}, "Escala cumprida."), " Ela fica guardada no arquivo e não aparece mais no início nem no calendário."),
         E.escalasAtivas(state, hoje()).length ? h("button", { class: "btn tonal", onclick: () => { ui.escalaId = E.escalasAtivas(state, hoje())[0].id; render(); } }, "Ver a escala atual") : null) : null,
@@ -1387,6 +1389,7 @@
       titulo: "Escalas",
       corpo: [
         h("button", { class: "btn primario largo", onclick: novaEscala }, icone("mais"), "Nova escala"),
+        h("button", { class: "btn tonal largo", onclick: () => { fecharAtual(true); cultoEspecialNovo(); } }, icone("mais"), "Culto especial (Natal, aniversário…)"),
         ativas.length ? h("ul", { class: "lista cartao" }, ativas.map(linhaEscala)) : h("p", { class: "muted" }, "Nenhuma escala em andamento."),
         cumpridas.length ? h("button", { class: "btn tonal largo", onclick: () => { fecharAtual(true); verArquivo(); } }, icone("arquivo"), `Arquivo · ${cumpridas.length} ${cumpridas.length === 1 ? "escala cumprida" : "escalas cumpridas"}`) : null,
       ],
@@ -1456,6 +1459,48 @@
       foco: ".segmentado button",
     });
     desenhar();
+  }
+
+  /**
+   * Culto em dia especial (Natal, aniversário da igreja…), em qualquer data — mesmo fora de qualquer
+   * escala em aberto. Entra na escala do período, se houver uma; senão, ganha uma escala só daquele dia.
+   */
+  function cultoEspecialNovo() {
+    const modelos = state.cultos;
+    const f = { data: "", hora: "19:00", nome: "", solene: false, sortear: true, cultoId: (modelos[0] || {}).id };
+    const doModelo = () => { const m = porId(modelos, f.cultoId); if (m) { f.hora = m.hora; f.solene = !!m.solene; } };
+    doModelo();
+    const corpo = h("div", { class: "pilha pilha-4" });
+    const desenhar = () => corpo.replaceChildren(
+      h("label", { class: "campo" }, "Nome", h("input", { type: "text", id: "esp-nome", placeholder: "Ex.: Culto de Natal, Aniversário da igreja", value: f.nome, oninput: (e) => { f.nome = e.target.value; } })),
+      h("div", { class: "grade-campos" },
+        h("label", { class: "campo" }, "Data", h("input", { type: "date", id: "esp-data", value: f.data, onchange: (e) => { f.data = e.target.value; } })),
+        h("label", { class: "campo" }, "Hora", h("input", { type: "time", id: "esp-hora", value: f.hora, onchange: (e) => { f.hora = e.target.value; } }))),
+      h("label", { class: "campo" }, "Equipe e músicas como no culto", h("select", { id: "esp-modelo", onchange: (e) => { f.cultoId = e.target.value; doModelo(); desenhar(); } },
+        modelos.map((m) => h("option", { value: m.id, selected: m.id === f.cultoId || null }, `${m.nome} (${E.DIAS_CURTOS[m.diaSemana]} ${m.hora})`)))),
+      h("label", { class: "interruptor" }, h("span", {}, "Culto solene", h("small", {}, "Aplica a liturgia (trinitário, ofertório) e a orientação do pastor às músicas")), h("input", { type: "checkbox", role: "switch", checked: f.solene, onchange: (e) => { f.solene = e.target.checked; } })),
+      h("label", { class: "interruptor" }, h("span", {}, "Já sortear equipe e músicas", h("small", {}, "Desligado: o culto vem vazio para escolher à mão")), h("input", { type: "checkbox", role: "switch", checked: f.sortear, onchange: (e) => { f.sortear = e.target.checked; } })));
+    desenhar();
+    painel({
+      titulo: "Culto especial",
+      sub: "Para datas que não seguem a semana: Natal, aniversário da igreja, ação de graças… Pode ser qualquer data.",
+      corpo,
+      rodape: (fechar) => [h("button", {
+        class: "btn primario", onclick: () => {
+          if (!f.nome.trim()) return erroNoCampo("#esp-nome", "Dê um nome ao culto.");
+          if (!f.data) return erroNoCampo("#esp-data", "Escolha a data.");
+          fechar(true);
+          let resultado = null;
+          mudou(() => { resultado = E.cultoEspecial(state, { ...f, nome: f.nome.trim(), vazia: !f.sortear }); garantirEscalaAtual(); });
+          ui.escalaId = resultado.escala.id;
+          avisar(resultado.nova ? `Escala criada só para ${f.nome.trim()}.` : `${f.nome.trim()} entrou na escala de ${E.formatarPeriodo(resultado.escala.inicio, resultado.escala.fim)}.`);
+          irPara("escala");
+          const c = resultado.escala.cultos[resultado.ci];
+          if (c) setTimeout(() => irParaCulto(c.id), 80);
+        },
+      }, "Adicionar")],
+      foco: "#esp-nome",
+    });
   }
 
   function cultoExtra(escala) {

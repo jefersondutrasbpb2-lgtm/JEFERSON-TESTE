@@ -252,7 +252,8 @@
    * período escolhido à mão (state.pedido), se for mais novo que ela. Nada em aberto: null.
    */
   function periodoDeDisponibilidade(state, hoje) {
-    const opcoes = escalasAtivas(state, hoje).map((e) => ({ inicio: e.inicio, fim: e.fim }));
+    // A escala criada só para um culto especial não muda o período do pedido.
+    const opcoes = escalasAtivas(state, hoje).filter((e) => !e.especial).map((e) => ({ inicio: e.inicio, fim: e.fim }));
     const p = state.pedido;
     if (p && p.inicio && p.fim && p.fim >= hoje) opcoes.push({ inicio: p.inicio, fim: p.fim });
     let escolhido = null;
@@ -294,13 +295,18 @@
   /** Dias de culto do período, cada um com os cultos daquele dia. */
   function diasDeCulto(state, inicio, fim) {
     const dias = [];
-    for (const oc of listarOcorrencias(state.cultos, inicio, fim)) {
-      const cfg = porId(state.cultos, oc.cultoId);
-      let d = dias.find((x) => x.data === oc.data);
-      if (!d) dias.push((d = { data: oc.data, cultos: [] }));
-      d.cultos.push(cfg);
+    const no = (data) => {
+      let d = dias.find((x) => x.data === data);
+      if (!d) dias.push((d = { data, cultos: [] }));
+      return d;
+    };
+    for (const oc of listarOcorrencias(state.cultos, inicio, fim)) no(oc.data).cultos.push(porId(state.cultos, oc.cultoId));
+    // Cultos especiais (Natal, aniversário da igreja…) também entram, para a equipe marcar a disponibilidade.
+    for (const e of state.escalas || []) {
+      for (const c of e.cultos || []) if (c.avulso && c.data >= inicio && c.data <= fim) no(c.data).cultos.push({ id: c.id, nome: c.nome, hora: c.hora, solene: !!c.solene, especial: true });
     }
-    return dias;
+    for (const d of dias) d.cultos.sort((a, b) => String(a.hora || "").localeCompare(String(b.hora || "")));
+    return dias.sort((a, b) => a.data.localeCompare(b.data));
   }
 
   const idResposta = (pessoaId, inicio) => `${pessoaId}__${inicio}`;
@@ -704,7 +710,9 @@
 
   /** Acrescenta um culto extra (Natal, aniversário da igreja…) com a equipe de um culto da semana. */
   function adicionarCultoExtra(state, escala, opcoes, rand) {
-    const cfg = porId(state.cultos, opcoes.cultoId) || { equipe: [], musicas: { hino: 1, louvor: 2 } };
+    const modelo = porId(state.cultos, opcoes.cultoId) || { equipe: [], musicas: { hino: 2, louvor: 2 } };
+    // Vagas e músicas próprias (culto especial) ou as do culto da semana escolhido como modelo.
+    const cfg = Object.assign({}, modelo, opcoes.equipe ? { equipe: opcoes.equipe } : {}, opcoes.musicas ? { musicas: opcoes.musicas } : {});
     const culto = esqueletoCulto(state, opcoes.data, cfg, opcoes);
     culto.avulso = true;
     culto.cultoId = null;
@@ -713,6 +721,23 @@
     const ci = escala.cultos.indexOf(culto);
     if (!opcoes.vazia) preencherCulto(state, escala, ci, rand || Math.random);
     return ci;
+  }
+
+  /**
+   * Culto em dia especial (Natal, aniversário da igreja…), em qualquer data. Entra na escala que cobre a data;
+   * se nenhuma cobre, ganha uma escala própria só daquele dia (marcada como especial).
+   * Devolve { escala, ci, nova }.
+   */
+  function cultoEspecial(state, opcoes, rand) {
+    const cobre = (state.escalas || []).filter((e) => e.inicio <= opcoes.data && e.fim >= opcoes.data).sort((a, b) => (a.especial ? 1 : 0) - (b.especial ? 1 : 0));
+    let escala = cobre[0];
+    const nova = !escala;
+    if (nova) {
+      escala = { id: novoId("esc"), titulo: opcoes.nome || "Culto especial", inicio: opcoes.data, fim: opcoes.data, tipo: "especial", especial: true, status: "rascunho", criadaEm: new Date().toISOString(), seed: Math.floor((rand || Math.random)() * 2 ** 31), aMao: !!opcoes.vazia, cultos: [] };
+      state.escalas = (state.escalas || []).concat(escala);
+    }
+    const ci = adicionarCultoExtra(state, escala, opcoes, rand);
+    return { escala, ci, nova };
   }
 
   /** Sorteia de novo um único campo: "e:si" (pessoa) ou "m:k" (música). */
@@ -1137,7 +1162,8 @@
       // Cabeçalho do dia em destaque: quem lê no WhatsApp acha logo o seu culto.
       const dia = DIAS[diaSemana(c.data)];
       const diaCheio = `${dia}${diaSemana(c.data) % 6 ? "-feira" : ""}`.toUpperCase();
-      linhas.push("", "━━━━━━━━━━━━━━", `📅 *CULTO DE ${diaCheio} · ${formatarData(c.data, "curta")}*`,
+      const titulo = c.avulso ? `${c.nome.toUpperCase()} · ${diaCheio}` : `CULTO DE ${diaCheio}`;
+      linhas.push("", "━━━━━━━━━━━━━━", `📅 *${titulo} · ${formatarData(c.data, "curta")}*`,
         `_${todos.map((x) => (x.hora ? `${x.nome} · ${x.hora}` : x.nome)).join("  |  ")}_`);
       for (const g of equipePorFuncao(c)) {
         const nomes = g.vagas.map((v) => (porId(state.pessoas, v.pessoaId) || {}).nome || "a definir");
@@ -1322,7 +1348,7 @@
     lerListaMusicas, lerTags, migrar,
     respostaDe, disponivelEm, estadoNoDia, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
-    cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas,
+    cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,
     escalaCumprida, escalasAtivas, escalasArquivadas, periodoDeDisponibilidade, idResposta, codigoResposta, textoResposta, lerRespostas,
   };
 });

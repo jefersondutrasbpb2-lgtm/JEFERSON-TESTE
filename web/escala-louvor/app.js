@@ -2399,10 +2399,13 @@
         recentes: (a, b) => String(uso(b).ultima || "").localeCompare(String(uso(a).ultima || "")) || padrao(a, b),
         mais: (a, b) => uso(b).dias90.size - uso(a).dias90.size || padrao(a, b),
       };
-      const itens = state.musicas
-        .filter((m) => f.fn(m) && fu.fn(uso(m)) && (!ui.tema || E.hinoNoAssunto(m, ui.tema)))
-        .filter((m) => !q || E.normalizar(`${m.numero} ${m.titulo} ${m.autor} ${assuntoDe(m)}`).includes(q))
-        .sort(ORDENS[ui.ordemMusicas] || padrao);
+      const base = state.musicas.filter((m) => f.fn(m) && fu.fn(uso(m)) && (!ui.tema || E.hinoNoAssunto(m, ui.tema)));
+      // Primeiro o que bate no número, título, autor ou assunto; depois o que só bate na letra (com o trecho).
+      const qq = paraBusca(ui.busca);
+      const noTitulo = base.filter((m) => !q || E.normalizar(`${m.numero} ${m.titulo} ${m.autor} ${assuntoDe(m)}`).includes(q) || (qq && paraBusca(`${m.numero} ${m.titulo}`).includes(qq))).sort(ORDENS[ui.ordemMusicas] || padrao);
+      const trechos = new Map();
+      const naLetra = qq.length >= 4 ? base.filter((m) => !noTitulo.includes(m) && (() => { const t = trechoDaLetra(m, qq); if (t) trechos.set(m.id, t); return !!t; })()).sort(ORDENS[ui.ordemMusicas] || padrao) : [];
+      const itens = noTitulo.concat(naLetra);
       contagem.textContent = `${itens.length} de ${state.musicas.length} músicas`;
       lista.replaceChildren(itens.length ? h("ul", { class: "lista" }, itens.map((m) => {
         const u = usos[m.id] || {};
@@ -2417,6 +2420,7 @@
             h("span", {},
               h("span", { class: "titulo" }, m.titulo || `Salmos e Hinos nº ${m.numero}`), m.ativo === false ? h("span", { class: "selo neutro", style: "margin-left:var(--e-15)" }, "Fora do rodízio") : null, h("br"),
               h("span", { class: "sub" }, [assuntoDe(m), m.autor, m.tom ? `tom ${m.tom}` : "", outras || (destaques.length ? "" : temas || (assuntoDe(m) ? "" : "sem etiquetas")), quando].filter(Boolean).join(" · ")),
+              trechos.has(m.id) ? [h("br"), h("span", { class: "sub trecho-letra" }, icone("livro"), `“${trechos.get(m.id)}”`)] : null,
               destaques.length ? h("span", { class: "etiquetas" }, destaques.map((t) => h("span", { class: "selo info" }, E.nomeTag(state, t)))) : null),
             E.aptaSolene(state, m) ? h("span", { class: "selo solene", title: "Segue a orientação do culto solene" }, "Solene") : h("span")),
           h("span", { style: "display:flex;margin-right:var(--e-2)" },
@@ -2435,7 +2439,7 @@
           h("button", { class: "btn", onclick: compartilharLouvores }, icone("compartilhar"), "Compartilhar louvores"),
           h("button", { class: "btn", onclick: importarMusicas }, icone("importar"), "Importar"),
           h("button", { class: "btn primario", onclick: () => editarMusica(null) }, icone("mais"), "Música"))),
-      h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Buscar por título ou número", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),
+      h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Número, título ou trecho da letra", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar por tipo" }, FILTROS.map((f) => h("button", { class: "chip", "aria-pressed": String(ui.filtro === f.id), onclick: () => { ui.filtro = f.id; render(); } }, f.nome, h("span", { class: "conta" }, String(state.musicas.filter(f.fn).length))))),
       h("div", { class: "rolagem-x", role: "group", "aria-label": "Filtrar pelo uso" }, FILTROS_USO.slice(1).map((f) => {
         const conta = state.musicas.filter((m) => (FILTROS.find((x) => x.id === ui.filtro) || FILTROS[0]).fn(m) && f.fn(usos[m.id] || SEM_USO)).length;
@@ -2774,6 +2778,29 @@
     fecharAtual = fechar;
     const primeiro = caixa.querySelector(".btn-ensaio");
     if (primeiro) primeiro.focus();
+  }
+
+  /** Texto para comparar na busca: sem acento, sem pontuação, espaços simples. */
+  const paraBusca = (t) => E.normalizar(t).replace(/[^a-z0-9]+/g, " ").trim();
+  const letrasBusca = new Map(); // id da música → linhas da letra prontas para comparar
+
+  /** Linha da letra (ou duas seguidas) em que o trecho aparece, ou "". */
+  function trechoDaLetra(m, qq) {
+    const letra = letraDe(m);
+    if (!letra) return "";
+    let cache = letrasBusca.get(m.id);
+    if (!cache || cache.fonte !== letra) {
+      const linhas = letra.split("\n").map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+      cache = { fonte: letra, linhas: linhas.map((l) => ({ original: l, comparar: paraBusca(l) })), tudo: paraBusca(linhas.join(" ")) };
+      letrasBusca.set(m.id, cache);
+    }
+    if (!cache.tudo.includes(qq)) return "";
+    const ls = cache.linhas;
+    for (let i = 0; i < ls.length; i++) {
+      if (ls[i].comparar.includes(qq)) return ls[i].original;
+      if (i + 1 < ls.length && `${ls[i].comparar} ${ls[i + 1].comparar}`.includes(qq)) return `${ls[i].original} / ${ls[i + 1].original}`;
+    }
+    return ls[0] ? ls[0].original : "";
   }
 
   async function verLetra(m) {

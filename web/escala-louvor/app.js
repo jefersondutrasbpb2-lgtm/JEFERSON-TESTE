@@ -2928,6 +2928,7 @@
           grupo("Dados e aplicativo", null,
             h("ul", { class: "lista cartao" },
               servidor && servidor.user.sair && (() => { try { return localStorage.getItem("escala-louvor-pin"); } catch (e) { return null; } })() ? linha("Sair da liderança", "Este aparelho volta a só marcar disponibilidade.", sairLideranca, "pessoa") : null,
+              servidor && servidor.recuperar && ui.coordena ? linha("Lixeira", "O que foi apagado nos últimos 30 dias", telaLixeira, "lixeira") : null,
               linha("Backup", armazem.db ? "Salvo no servidor. Baixe uma cópia de vez em quando." : "Salvo neste aparelho. Baixe uma cópia de vez em quando.", telaBackup, "baixar"),
               instalado ? null
                 : ui.instalar ? linha("Instalar o app", "Abre como aplicativo, com ícone na tela inicial", async () => { const e = ui.instalar; ui.instalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* */ } render(); }, "instalar")
@@ -3092,6 +3093,69 @@
     comDesfazer("Backup restaurado.", () => { state = E.migrar(dados, D.configuracaoBase()); ui.escalaId = null; garantirEscalaAtual(); });
   }
 
+  /** Converte o banco do servidor (dados, escalas, respostas) no formato do app. */
+  function estadoDoBanco(banco) {
+    const s = {};
+    const dados = (banco && banco.dados) || {};
+    for (const [nome, doc] of Object.entries(dados)) {
+      if (nome === "config") Object.assign(s, doc);
+      else if (SECOES.includes(nome)) s[nome] = (doc && doc.itens) || [];
+    }
+    s.escalas = Object.values((banco && banco.escalas) || {});
+    s.respostas = Object.values((banco && banco.respostas) || {});
+    return s;
+  }
+
+  const NOME_COLECAO = { escalas: "Escala", respostas: "Disponibilidade", dados: "Cadastro" };
+
+  function descreverApagado(x) {
+    const d = x.dados || {};
+    if (x.colecao === "escalas") return `${d.titulo || "Escala"}${d.inicio ? ` · ${E.formatarPeriodo(d.inicio, d.fim)}` : ""}`;
+    if (x.colecao === "respostas") { const p = porId(state.pessoas, d.pessoaId); return `${p ? p.nome : d.pessoaId || "?"}${d.inicio ? ` · ${E.formatarPeriodo(d.inicio, d.fim)}` : ""}`; }
+    return x.id;
+  }
+
+  /** Lixeira: o que foi apagado nos últimos 30 dias volta com um toque. */
+  async function telaLixeira() {
+    const rec = servidor && servidor.recuperar;
+    if (!rec) return;
+    const lista = h("div", { class: "pilha pilha-2" }, h("p", { class: "muted small" }, "Carregando…"));
+    painel({ titulo: "Lixeira", sub: "O que foi apagado fica aqui por 30 dias. Depois disso, ainda resta a cópia diária do servidor.", corpo: lista });
+    let itens;
+    try { itens = await rec.lixeira(); } catch (e) { return lista.replaceChildren(h("p", { class: "faixa alerta" }, e.code === "permission-denied" ? "Só a liderança vê a lixeira." : "Não consegui abrir a lixeira.")); }
+    if (!itens.length) return lista.replaceChildren(h("p", { class: "muted" }, "Nada apagado nos últimos 30 dias."));
+    lista.replaceChildren(h("ul", { class: "lista cartao" }, itens.map((x) => h("li", {}, h("div", { class: "linha" },
+      h("span", { class: "encolhe" }, h("span", { class: "t" }, descreverApagado(x)), h("br"),
+        h("span", { class: "s small muted" }, `${NOME_COLECAO[x.colecao] || x.colecao} · apagado em ${E.formatarData(x.em.slice(0, 10), "curta")} ${x.em.slice(11, 16)}${x.quem && x.quem !== "integrante" ? ` por ${x.quem}` : ""}`)),
+      h("button", { class: "btn tonal", onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await rec.restaurar(x.chave); avisar("Restaurado. Recarregando…"); setTimeout(() => location.reload(), 900); }
+        catch (e) { ev.target.disabled = false; avisar(e.message || "Não consegui restaurar."); }
+      } }, "Restaurar"))))));
+  }
+
+  /** Cópias diárias guardadas no servidor (o banco como estava antes da primeira alteração do dia). */
+  async function copiasDoServidor(caixa) {
+    const rec = servidor && servidor.recuperar;
+    if (!rec) return;
+    caixa.replaceChildren(h("p", { class: "muted small" }, "Procurando cópias no servidor…"));
+    let dias;
+    try { dias = await rec.backups(); } catch (e) { return caixa.replaceChildren(); }
+    if (!dias.length) return caixa.replaceChildren(h("p", { class: "muted small" }, "Ainda não há cópias diárias no servidor."));
+    caixa.replaceChildren(h("span", {}, "Cópias diárias do servidor"), h("span", { class: "ajuda" }, `${dias.length} ${dias.length === 1 ? "dia guardado" : "dias guardados"} (até 60). Restaurar substitui tudo; dá para desfazer logo em seguida, e o que sair vai para a lixeira.`),
+      h("ul", { class: "lista cartao" }, dias.slice(0, 15).map((d) => h("li", {}, h("div", { class: "linha" },
+        h("span", { class: "encolhe" }, h("span", { class: "t" }, E.formatarData(d.dia, "longa")), h("br"), h("span", { class: "s small muted" }, `antes das alterações do dia · ${Math.round(d.tamanho / 1024)} KB`)),
+        h("button", { class: "btn", onclick: async () => {
+          try {
+            const banco = await rec.backup(d.dia);
+            const dados = estadoDoBanco(banco);
+            if (!(dados.cultos || dados.pessoas)) return avisar("Essa cópia está vazia.");
+            if (fecharAtual) fecharAtual(true);
+            comDesfazer(`Dados voltaram ao dia ${E.formatarData(d.dia, "curta")}.`, () => { state = E.migrar(dados, D.configuracaoBase(), D.repertorio()); ui.escalaId = null; garantirEscalaAtual(); });
+          } catch (e) { avisar(e.message || "Não consegui abrir essa cópia."); }
+        } }, "Restaurar"))))));
+  }
+
   function telaBackup() {
     const area = h("textarea", { id: "backup-texto", rows: 4, placeholder: "Ou cole aqui o conteúdo de um backup" });
     const arquivo = h("input", { type: "file", id: "backup-arquivo", accept: ".json,application/json", onchange: (e) => {
@@ -3110,7 +3174,8 @@
         h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:var(--e-2)" },
           h("button", { class: "btn tonal", onclick: baixarBackup }, icone("baixar"), "Baixar"),
           h("button", { class: "btn", onclick: () => copiar(JSON.stringify(state)) }, icone("copiar"), "Copiar dados")),
-        h("div", { class: "campo" }, "Restaurar um backup", h("span", { class: "ajuda" }, "Substitui tudo; dá para desfazer logo em seguida."), arquivo, area,
+        servidor && servidor.recuperar && ui.coordena ? (() => { const caixa = h("div", { class: "campo" }); copiasDoServidor(caixa); return caixa; })() : null,
+        h("div", { class: "campo" }, "Restaurar de um arquivo", h("span", { class: "ajuda" }, "Substitui tudo; dá para desfazer logo em seguida."), arquivo, area,
           h("button", { class: "btn a-esquerda", onclick: () => (area.value.trim() ? restaurar(area.value) : avisar("Cole o backup no campo.")) }, "Restaurar do texto")),
         h("div", { class: "campo" }, "Recomeçar",
           h("button", { class: "btn perigo a-esquerda", onclick: () => { fecharAtual(true); comDesfazer("Dados voltaram ao início.", () => { state = estadoInicial(); ui.escalaId = null; garantirEscalaAtual(); }); } }, "Voltar aos dados iniciais")),

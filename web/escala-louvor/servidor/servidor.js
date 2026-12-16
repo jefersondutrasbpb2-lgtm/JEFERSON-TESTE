@@ -16,7 +16,7 @@
 
   async function chamar(acao, corpo) {
     const resp = await fetch(`${API}?acao=${acao}`, corpo === undefined
-      ? { credentials: "same-origin", cache: "no-store" }
+      ? { credentials: "same-origin", cache: "no-store", headers: lerPin() ? { "X-Escala-Pin": lerPin() } : {} }
       : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Escala-Pin": lerPin() }, body: JSON.stringify(corpo) });
     let dados = null;
     try { dados = await resp.json(); } catch (e) { /* resposta sem JSON */ }
@@ -110,6 +110,13 @@
         return r;
       },
       sair: () => sairDaLideranca(),
+    },
+    /** Lixeira (30 dias) e cópias diárias do servidor; só para a liderança. */
+    recuperar: {
+      lixeira: async () => (await chamar("lixeira")).itens || [],
+      restaurar: async (chave) => { await chamar("restaurar", { chave }); atual = null; },
+      backups: async () => (await chamar("backups")).backups || [],
+      backup: (dia) => chamar(`backup&dia=${encodeURIComponent(dia)}`),
     },
   };
 })();

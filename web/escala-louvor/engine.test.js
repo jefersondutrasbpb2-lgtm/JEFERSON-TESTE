@@ -589,6 +589,32 @@ test("liturgia só no domingo: na semana Salmos e Hinos e louvores são livres",
   assert.doesNotMatch(txt, /Trinitário|Ofertório/);
 });
 
+test("culto especial em qualquer data: entra na escala do período ou ganha a sua", () => {
+  const s = novoEstado();
+  const dez = E.gerarEscala(s, { inicio: "2026-12-01", fim: "2026-12-31", seed: 1 });
+  s.escalas = [dez];
+  // Natal numa quinta de dezembro, com equipe e músicas próprias: entra na escala de dezembro.
+  const natal = E.cultoEspecial(s, { nome: "Culto de Natal", data: "2026-12-24", hora: "20:00", solene: true,
+    equipe: [{ funcao: "vocal", qtd: 4 }, { funcao: "violao", qtd: 1 }], musicas: { hino: 2, louvor: 3 } }, () => 0.3);
+  assert.equal(natal.nova, false);
+  assert.equal(natal.escala, dez);
+  const c = natal.escala.cultos[natal.ci];
+  assert.deepEqual([c.nome, c.hora, c.avulso, c.solene], ["Culto de Natal", "20:00", true, true]);
+  assert.equal(c.equipe.filter((v) => v.funcao === "vocal").length, 4);
+  assert.deepEqual(c.musicas.map((v) => v.tipo), ["hino", "hino", "louvor", "louvor", "louvor"]);
+  assert.equal(E.momentoDaMusica(c, 0).nome, "Trinitário");
+  // Aniversário da igreja num sábado de janeiro, sem escala: escala própria, só daquele dia.
+  const aniv = E.cultoEspecial(s, { nome: "Aniversário da igreja", data: "2027-01-16", hora: "19:00", solene: false, cultoId: "qui-doutrina", vazia: true });
+  assert.equal(aniv.nova, true);
+  assert.deepEqual([aniv.escala.inicio, aniv.escala.fim, aniv.escala.especial, aniv.escala.titulo], ["2027-01-16", "2027-01-16", true, "Aniversário da igreja"]);
+  assert.ok(aniv.escala.cultos[0].equipe.every((v) => !v.pessoaId), "vazia: para escolher à mão");
+  // Os dias especiais entram na disponibilidade; a escala especial não vira o período do pedido.
+  assert.ok(E.diasDeCulto(s, "2026-12-01", "2026-12-31").some((d) => d.data === "2026-12-24" && d.cultos.some((x) => x.nome === "Culto de Natal")));
+  assert.deepEqual(E.periodoDeDisponibilidade(s, "2026-12-16"), { inicio: "2026-12-01", fim: "2026-12-31" });
+  // WhatsApp: o nome do culto especial no cabeçalho do dia.
+  assert.match(E.textoWhatsApp(s, dez, { data: "2026-12-24" }), /📅 \*CULTO DE NATAL · QUINTA-FEIRA · 24\/12\*/);
+});
+
 test("dias de culto do período agrupam os cultos de cada dia", () => {
   const s = novoEstado();
   const dias = E.diasDeCulto(s, "2026-10-25", "2026-10-31");

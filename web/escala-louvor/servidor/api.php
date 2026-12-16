@@ -1,10 +1,18 @@
 <?php
-// API da Escala do Louvor no servidor da igreja. O app é aberto: quem tem o link vê e edita tudo.
+// API da Escala do Louvor no servidor da igreja.
 //
+//   GET  api.php?acao=versao      marca da última alteração (para conferir sem baixar tudo)
 //   GET  api.php?acao=tudo        dados, escalas e respostas
 //   GET  api.php?acao=respostas   só as respostas de disponibilidade
+//   POST api.php?acao=entrar      {pin}  confere o PIN da liderança
 //   POST api.php?acao=gravar      {colecao, id, dados}
 //   POST api.php?acao=apagar      {colecao, id}
+//
+// Liderança: se existir escala-dados/lideres.php (com o mesmo cabeçalho de banco.php e depois um JSON
+// {"Nome": "PIN", ...}), só quem manda um desses PINs (cabeçalho X-Escala-Pin) altera dados e
+// escalas ou apaga algo; os demais só gravam a própria disponibilidade (respostas). PINs escritos
+// às claras são trocados pelo hash no primeiro uso. Sem esse arquivo, o app continua aberto.
+// Toda gravação fica anotada em escala-dados/registro.php (quem, quando, o quê).
 //
 // Os dados ficam num arquivo fora da pasta pública quando dá (domains/<domínio>/escala-dados/);
 // se não der, em _dados/ ao lado, protegido. O arquivo começa com um trecho PHP que encerra a
@@ -90,6 +98,45 @@ function banco(?callable $mudar = null): array
     }
 }
 
+function marca(): string
+{
+    $arquivo = pastaDados() . '/banco.php';
+    clearstatcache(true, $arquivo);
+    return is_file($arquivo) ? filemtime($arquivo) . '-' . filesize($arquivo) : '0';
+}
+
+/** Os PINs da liderança, ou null se a liderança ainda não foi configurada. */
+function lideres(): ?array
+{
+    $dados = lerArquivo(pastaDados() . '/lideres.php');
+    return $dados ?: null;
+}
+
+/** Nome do líder dono do PIN, ou null. Troca PINs às claras pelo hash. */
+function liderDoPin(string $pin): ?string
+{
+    $lista = lideres();
+    if (!$lista || !preg_match('/^\d{4,8}$/', $pin)) return null;
+    $achou = null;
+    $mudou = false;
+    foreach ($lista as $nome => $guardado) {
+        $guardado = (string) $guardado;
+        $hash = str_starts_with($guardado, '$2y$') || str_starts_with($guardado, '$argon');
+        if (!$hash) { $lista[$nome] = password_hash($guardado, PASSWORD_DEFAULT); $mudou = true; }
+        if ($hash ? password_verify($pin, $guardado) : hash_equals($guardado, $pin)) $achou = (string) $nome;
+    }
+    if ($mudou) file_put_contents(pastaDados() . '/lideres.php', CABECA . json_encode($lista, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    return $achou;
+}
+
+function registrar(string $quem, string $acao, string $colecao, string $id): void
+{
+    $linha = json_encode(['em' => date('c'), 'quem' => $quem, 'acao' => $acao, 'colecao' => $colecao, 'id' => $id], JSON_UNESCAPED_UNICODE);
+    $arquivo = pastaDados() . '/registro.php';
+    if (!is_file($arquivo)) file_put_contents($arquivo, CABECA);
+    file_put_contents($arquivo, $linha . "\n", FILE_APPEND | LOCK_EX);
+}
+
 function paraObjeto(array $banco): array
 {
     foreach (COLECOES as $c) if (!$banco[$c]) $banco[$c] = new stdClass();
@@ -116,6 +163,7 @@ function validarId(string $colecao, mixed $id): string
 $acao = $_GET['acao'] ?? '';
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+if ($metodo === 'GET' && $acao === 'versao') responder(200, ['marca' => marca(), 'lideranca' => lideres() !== null]);
 if ($metodo === 'GET' && $acao === 'tudo') responder(200, paraObjeto(banco()));
 if ($metodo === 'GET' && $acao === 'respostas') responder(200, ['respostas' => paraObjeto(banco())['respostas']]);
 if ($metodo !== 'POST') responder(405, ['erro' => 'metodo', 'mensagem' => 'Use POST.']);
@@ -126,10 +174,21 @@ $semPorta = fn (string $host) => strtolower(preg_replace('/:\d+$/', '', $host));
 if ($origem !== '' && $semPorta((string) parse_url($origem, PHP_URL_HOST)) !== $semPorta($_SERVER['HTTP_HOST'] ?? '')) responder(403, ['erro' => 'origem', 'mensagem' => 'Origem não permitida.']);
 
 $pedido = corpo();
+$lider = liderDoPin((string) ($_SERVER['HTTP_X_ESCALA_PIN'] ?? ''));
+
+if ($acao === 'entrar') {
+    if (lideres() === null) responder(200, ['ok' => true, 'nome' => '', 'lideranca' => false]);
+    $nome = liderDoPin((string) ($pedido['pin'] ?? ''));
+    if ($nome === null) { usleep(800000); responder(403, ['erro' => 'pin', 'mensagem' => 'PIN incorreto.']); }
+    responder(200, ['ok' => true, 'nome' => $nome, 'lideranca' => true]);
+}
 
 if ($acao === 'gravar' || $acao === 'apagar') {
     $colecao = (string) ($pedido['colecao'] ?? '');
     $id = validarId($colecao, $pedido['id'] ?? null);
+    if (lideres() !== null && $lider === null && ($acao === 'apagar' || $colecao !== 'respostas')) {
+        responder(403, ['erro' => 'permission-denied', 'mensagem' => 'Só a liderança altera a escala.']);
+    }
     banco(function (array $banco) use ($acao, $colecao, $id, $pedido) {
         if ($acao === 'apagar') {
             unset($banco[$colecao][$id]);
@@ -137,10 +196,16 @@ if ($acao === 'gravar' || $acao === 'apagar') {
         }
         $dados = $pedido['dados'] ?? null;
         if (!is_array($dados)) responder(400, ['erro' => 'invalid_argument', 'mensagem' => 'Dados inválidos.']);
+        // Um aparelho com o app antigo não rebaixa a versão dos dados.
+        if ($colecao === 'dados' && $id === 'config') {
+            $antes = (int) ($banco['dados']['config']['versao'] ?? 0);
+            if ((int) ($dados['versao'] ?? 0) < $antes) responder(409, ['erro' => 'versao', 'mensagem' => 'Este aparelho está com uma versão antiga do app. Recarregue a página.']);
+        }
         $banco[$colecao][$id] = $dados;
         return $banco;
     });
-    responder(200, ['ok' => true]);
+    registrar($lider ?? 'integrante', $acao, $colecao, $id);
+    responder(200, ['ok' => true, 'marca' => marca()]);
 }
 
 responder(400, ['erro' => 'acao', 'mensagem' => 'Ação desconhecida.']);

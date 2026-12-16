@@ -1465,6 +1465,39 @@
    * Culto em dia especial (Natal, aniversário da igreja…), em qualquer data — mesmo fora de qualquer
    * escala em aberto. Entra na escala do período, se houver uma; senão, ganha uma escala só daquele dia.
    */
+  /** Entrada da liderança: o PIN é conferido no servidor e fica guardado neste aparelho. */
+  function entrarLideranca() {
+    const f = { pin: "" };
+    const msg = h("p", { class: "muted", role: "status" });
+    painel({
+      titulo: "Entrar como liderança",
+      sub: "Só quem organiza a escala tem PIN. Os demais marcam a disponibilidade sem PIN.",
+      corpo: h("div", { class: "pilha pilha-4" },
+        h("label", { class: "campo" }, "PIN", h("input", { type: "password", id: "lider-pin", inputmode: "numeric", autocomplete: "current-password", maxlength: 8, oninput: (e) => { f.pin = e.target.value.replace(/\D/g, ""); } })), msg),
+      foco: "#lider-pin",
+      rodape: (fechar) => [h("button", {
+        class: "btn primario", onclick: async () => {
+          if (!/^\d{4,8}$/.test(f.pin)) return erroNoCampo("#lider-pin", "Digite o PIN de 4 a 8 números.");
+          msg.textContent = "Conferindo…";
+          try {
+            const r = await servidor.user.entrar(f.pin);
+            fechar();
+            ui.coordena = true;
+            avisar(r.nome ? `Bem-vindo, ${r.nome}.` : "Pronto.");
+            irPara("inicio");
+          } catch (e) {
+            msg.textContent = e.code === "pin" ? "PIN incorreto." : "Não consegui falar com o servidor. Tente de novo.";
+          }
+        },
+      }, "Entrar")],
+    });
+  }
+
+  function sairLideranca() {
+    if (servidor && servidor.user.sair) servidor.user.sair();
+    location.reload();
+  }
+
   function cultoEspecialNovo() {
     const modelos = state.cultos;
     const f = { data: "", hora: "19:00", nome: "", solene: false, sortear: true, cultoId: (modelos[0] || {}).id };
@@ -1759,7 +1792,8 @@
     let pessoaId = ui.respostaPessoa;
     if (!pessoaId) { try { pessoaId = localStorage.getItem(CHAVE_PESSOA); } catch (e) { /* sem armazenamento */ } }
     const pessoa = porId(state.pessoas, pessoaId);
-    const voltar = ui.coordena ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app") : null;
+    const voltar = ui.coordena ? h("button", { class: "btn texto", onclick: () => irPara("agenda") }, "Voltar ao app")
+      : servidor && servidor.user.entrar ? h("button", { class: "btn texto", onclick: entrarLideranca }, "Sou da liderança") : null;
     if (!pessoa) {
       const ativas = state.pessoas.filter((p) => p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       return h("div", { class: "tela" },
@@ -2867,6 +2901,7 @@
               h("button", { class: "btn texto a-esquerda", onclick: () => irPara("guia") }, icone("lista"), "Guia visual: cores, textos e componentes"))),
           grupo("Dados e aplicativo", null,
             h("ul", { class: "lista cartao" },
+              servidor && servidor.user.sair && (() => { try { return localStorage.getItem("escala-louvor-pin"); } catch (e) { return null; } })() ? linha("Sair da liderança", "Este aparelho volta a só marcar disponibilidade.", sairLideranca, "pessoa") : null,
               linha("Backup", armazem.db ? "Salvo no servidor. Baixe uma cópia de vez em quando." : "Salvo neste aparelho. Baixe uma cópia de vez em quando.", telaBackup, "baixar"),
               instalado ? null
                 : ui.instalar ? linha("Instalar o app", "Abre como aplicativo, com ícone na tela inicial", async () => { const e = ui.instalar; ui.instalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* */ } render(); }, "instalar")

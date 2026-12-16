@@ -1367,6 +1367,7 @@
       sub: `${E.formatarData(culto.data, "longa")}${culto.hora ? ` · ${culto.hora}` : ""}`,
       corpo: [
         h("button", { class: "btn zap largo", onclick: () => { fecharAtual(true); enviarWhatsApp(escala, culto.data); } }, icone("whatsapp"), `Copiar ou enviar só ${[0, 6].includes(E.diaSemana(culto.data)) ? "o" : "a"} ${E.DIAS[E.diaSemana(culto.data)].toLowerCase()} (${E.formatarData(culto.data, "curta")})`),
+        h("button", { class: "btn largo", onclick: () => modoEnsaio(escala, culto, 0) }, icone("livro"), "Modo ensaio: letras em sequência"),
         h("button", { class: "btn tonal largo", onclick: () => { fecharAtual(); mudou(() => E.sortearCulto(state, escala, ci)); avisar("Culto sorteado de novo. O que estava fixado foi mantido."); } }, icone("sortear"), "Sortear este culto de novo"),
         obs.map(({ x, campo }) => h("label", { class: "campo" }, obs.length > 1 ? `Observação · ${x.hora}` : "Observação para a equipe", campo)),
         culto.avulso ? h("button", { class: "btn perigo largo", onclick: () => { fecharAtual(); comDesfazer("Culto extra removido.", () => { escala.cultos.splice(ci, 1); }); } }, icone("lixo"), "Remover este culto extra") : null,
@@ -1932,6 +1933,7 @@
       sub: `${E.formatarData(culto.data, "longa")}${culto.hora ? ` · ${culto.hora}` : ""}`,
       corpo: [h("h3", { class: "rotulo" }, "Equipe"), h("ul", { class: "lista cartao" }, equipe),
         h("h3", { class: "rotulo" }, "Músicas"), h("ul", { class: "lista cartao" }, musicas)],
+      rodape: () => [h("button", { class: "btn primario", onclick: () => modoEnsaio(escala, culto, 0) }, icone("livro"), "Modo ensaio")],
     });
   }
 
@@ -2692,7 +2694,62 @@
     const t = E.temaDoHino(m);
     return t ? t.nome : "";
   }
-  const letraDe = (m) => (m && m.tipo === "hino" && window.EscalaLetras ? window.EscalaLetras[String(m.numero)] || null : null);
+  const letraDe = (m) => (!m ? null : m.letra ? m.letra : m.tipo === "hino" && window.EscalaLetras ? window.EscalaLetras[String(m.numero)] || null : null);
+
+  const CHAVE_FONTE = "escala-louvor:fonte-ensaio";
+
+  /**
+   * Modo ensaio: as músicas do culto em sequência, letra grande em fundo escuro, A−/A+ (lembrado neste
+   * aparelho), anterior e próxima (também pelas setas do teclado).
+   */
+  async function modoEnsaio(escala, culto, inicio) {
+    const fonte = E.liderDe(escala, culto) || culto;
+    const itens = (fonte.musicas || []).map((m, k) => ({ m: porId(state.musicas, m.id), momento: E.momentoDaMusica(fonte, k) })).filter((x) => x.m);
+    if (!itens.length) return avisar("Este culto ainda não tem músicas.");
+    if (itens.some((x) => x.m.tipo === "hino")) { try { await carregarLetras(); } catch (e) { /* mostra sem letra */ } }
+    let i = Math.min(Math.max(0, inicio || 0), itens.length - 1);
+    let tam = 20;
+    try { tam = Number(localStorage.getItem(CHAVE_FONTE)) || 20; } catch (e) { /* sem armazenamento */ }
+    if (fecharAtual) fecharAtual(true);
+    const camada = document.getElementById("camada");
+    const anterior = document.activeElement;
+    const caixa = h("div", { class: "ensaio", role: "dialog", "aria-modal": "true", "aria-label": `Modo ensaio · ${culto.nome}` });
+    const fechar = () => { camada.replaceChildren(); document.removeEventListener("keydown", tecla); fecharAtual = null; if (anterior && anterior.isConnected) anterior.focus(); };
+    const tecla = (e) => {
+      if (e.key === "Escape") fechar();
+      else if (e.key === "ArrowRight" && i < itens.length - 1) { i++; desenhar(); }
+      else if (e.key === "ArrowLeft" && i > 0) { i--; desenhar(); }
+    };
+    const mudarTam = (d) => { tam = Math.min(32, Math.max(16, tam + d)); try { localStorage.setItem(CHAVE_FONTE, String(tam)); } catch (e) { /* */ } desenhar(); };
+    const desenhar = () => {
+      const { m, momento } = itens[i];
+      const letra = letraDe(m);
+      caixa.style.setProperty("--fs-ensaio", `${tam}px`);
+      caixa.replaceChildren(
+        h("div", { class: "ensaio-topo" },
+          h("button", { class: "btn-ensaio", onclick: fechar }, icone("esq"), "Sair"),
+          h("span", { class: "ensaio-tam" },
+            h("button", { class: "btn-ensaio", "aria-label": "Diminuir a letra", disabled: tam <= 16 || null, onclick: () => mudarTam(-2) }, "A−"),
+            h("button", { class: "btn-ensaio", "aria-label": "Aumentar a letra", disabled: tam >= 32 || null, onclick: () => mudarTam(2) }, "A+"))),
+        h("div", { class: "ensaio-corpo" },
+          h("p", { class: "ensaio-momento" }, `${momento && momento.nome ? `${momento.nome} · ` : ""}${i + 1} de ${itens.length}`),
+          h("h2", {}, E.rotuloMusica(m)),
+          h("p", { class: "ensaio-sub" }, [m.autor, m.tom ? `Tom: ${m.tom}` : ""].filter(Boolean).join(" · ")),
+          letra ? h("pre", { class: "ensaio-letra" }, letra)
+            : h("p", { class: "ensaio-sub" }, m.tipo === "hino" ? "A letra deste hino não está na coletânea." : "A letra deste louvor ainda não foi cadastrada. A liderança pode colar em Músicas › editar.")),
+        h("div", { class: "ensaio-base" },
+          h("button", { class: "btn-ensaio", disabled: i === 0 || null, onclick: () => { i--; desenhar(); } }, icone("esq"), "Anterior"),
+          m.link ? h("a", { class: "btn-ensaio", href: m.link, target: "_blank", rel: "noopener" }, icone("play"), "Ouvir") : h("span"),
+          h("button", { class: "btn-ensaio", disabled: i === itens.length - 1 || null, onclick: () => { i++; desenhar(); } }, "Próxima", icone("dir"))));
+      caixa.scrollTop = 0;
+    };
+    desenhar();
+    camada.replaceChildren(caixa);
+    document.addEventListener("keydown", tecla);
+    fecharAtual = fechar;
+    const primeiro = caixa.querySelector(".btn-ensaio");
+    if (primeiro) primeiro.focus();
+  }
 
   async function verLetra(m) {
     let letra = letraDe(m);
@@ -2750,6 +2807,8 @@
           h("label", { class: "campo" }, "Autor ou ministério", h("input", { type: "text", id: "mus-autor", value: m.autor, oninput: set("autor") })),
           h("label", { class: "campo" }, "Tom", h("input", { type: "text", id: "mus-tom", value: m.tom, placeholder: "Ex.: Ré", oninput: set("tom") }))),
         h("label", { class: "campo" }, "Link para ouvir", h("input", { type: "url", id: "mus-link", value: m.link || "", placeholder: "https://youtu.be/…", oninput: set("link") })),
+        m.tipo !== "hino" ? h("label", { class: "campo" }, "Letra (opcional)", h("span", { class: "ajuda" }, "Aparece no modo ensaio. Separe as estrofes com uma linha em branco."),
+          h("textarea", { id: "mus-letra", rows: 6, value: m.letra || "", oninput: set("letra") })) : null,
         original && original.tipo === "hino" && original.numero ? h("div", { class: "acoes" },
           assuntoDe(original) ? h("span", { class: "selo info" }, assuntoDe(original)) : null,
           E.tambemServeEm(original).map((x) => h("span", { class: "selo neutro", title: "Indicado no índice do hinário" }, `também: ${x.tema.nome} › ${x.nome}`)),

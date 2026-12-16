@@ -700,6 +700,19 @@
   .contador { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); flex-wrap: wrap; }
   .filtro-tema { max-width: 100%; }
   .filtro-tema select { width: auto; max-width: 100%; min-height: var(--toque-sm); padding: var(--e-15) 34px var(--e-15) var(--e-3); font-size: var(--t-sm); font-weight: 600; }
+  /* modo ensaio: tela cheia, fundo escuro, letra grande */
+  .ensaio { position: fixed; inset: 0; z-index: 60; background: #0b2345; color: #eef3fa; overflow-y: auto; display: grid; grid-template-rows: auto 1fr auto; padding: max(var(--e-3), env(safe-area-inset-top)) max(var(--e-4), env(safe-area-inset-right)) max(var(--e-3), env(safe-area-inset-bottom)) max(var(--e-4), env(safe-area-inset-left)); }
+  .ensaio-topo, .ensaio-base { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); max-width: 760px; width: 100%; margin: 0 auto; }
+  .ensaio-base { position: sticky; bottom: 0; padding: var(--e-3) 0 var(--e-1); background: #0b2345; box-shadow: 0 -12px 16px #0b2345; }
+  .ensaio-tam { display: flex; gap: var(--e-2); }
+  .btn-ensaio { display: inline-flex; align-items: center; gap: var(--e-1); min-height: 44px; min-width: 44px; justify-content: center; padding: 0 var(--e-3); border-radius: var(--r-md); border: 1px solid rgb(255 255 255 / 0.28); background: none; color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .btn-ensaio:disabled { opacity: 0.35; cursor: default; }
+  .btn-ensaio:focus-visible { outline: 2px solid #f5be22; outline-offset: 2px; }
+  .ensaio-corpo { max-width: 760px; width: 100%; margin: 0 auto; padding: var(--e-4) 0; }
+  .ensaio-corpo h2 { color: #fff; font-family: var(--f-titulo); font-size: calc(var(--fs-ensaio, 20px) * 1.35); line-height: 1.2; margin: var(--e-1) 0; }
+  .ensaio-momento { color: #f5cf63; font-weight: 800; font-size: var(--t-xs); letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
+  .ensaio-sub { color: #b7c6dc; margin: 0 0 var(--e-4); }
+  .ensaio-letra { font-family: var(--f-texto, inherit); font-size: var(--fs-ensaio, 20px); line-height: 1.65; white-space: pre-wrap; margin: 0; }
   pre.texto.letra { font-size: var(--t-lg); line-height: 1.7; max-height: none; background: none; border: 0; padding: 0; }
   .equipe-grade { display: grid; gap: var(--e-3); }
   @media (min-width: 700px) { .equipe-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

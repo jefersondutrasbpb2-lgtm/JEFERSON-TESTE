@@ -855,11 +855,33 @@
         h("button", { class: "btn primario", onclick: () => abrirCulto(escala, base.id) }, "Abrir na escala", icone("seta"))));
   }
 
+  /** "confirmada" é o valor guardado desde sempre; na tela, chama-se "Publicada". */
+  const publicada = (escala) => escala.status === "confirmada";
+  const seloSituacao = (escala) => h("span", { class: `selo ${publicada(escala) ? "ok" : "neutro"}` }, publicada(escala) ? "Publicada" : "Rascunho");
+
+  /** Publica: a equipe passa a ver a escala. Avisa o que ainda falta resolver antes. */
+  function publicarEscala(escala) {
+    const n = contarAvisos(avisosQueVem(escala)).resolver.length;
+    painel({
+      titulo: "Publicar a escala?",
+      sub: `${E.formatarPeriodo(escala.inicio, escala.fim)} · cada integrante passa a ver no app onde vai servir.`,
+      corpo: n ? h("p", { class: "faixa alerta" }, icone("alerta"), `${n} ${n === 1 ? "ponto ainda está" : "pontos ainda estão"} a resolver. Dá para publicar assim e ajustar depois.`) : h("p", { class: "muted" }, "Nada a resolver. Depois de publicar, ainda dá para trocar pessoas e músicas."),
+      rodape: (fechar) => [
+        h("button", { class: "btn", onclick: () => fechar() }, "Agora não"),
+        h("button", { class: "btn primario", onclick: () => {
+          fechar();
+          mudou(() => { escala.status = "confirmada"; escala.publicadaEm = new Date().toISOString(); });
+          avisar("Escala publicada. A equipe já vê onde vai servir.", { rotulo: "Avisar no WhatsApp", fazer: () => enviarWhatsApp(escala) });
+        } }, icone("enviar"), "Publicar")],
+      foco: "footer .btn.primario",
+    });
+  }
+
   function cartaoVigente(escala, conta, integrantes) {
     const n = conta.resolver.length;
     return h("section", { class: "cartao" },
       h("div", { class: "cartao-cab" }, h("h2", {}, icone("escala"), vigencia(escala)),
-        h("span", { class: `selo ${escala.status === "confirmada" ? "ok" : "neutro"}` }, escala.status === "confirmada" ? "Confirmada" : "Rascunho")),
+        seloSituacao(escala)),
       h("div", { class: "secao junto" },
         h("b", { style: "font-family:var(--f-titulo);font-size:var(--t-xl);letter-spacing:-0.02em" }, E.formatarPeriodo(escala.inicio, escala.fim)),
         integrantes.length ? h("div", { class: "avatares", role: "img", "aria-label": `${integrantes.length} integrantes: ${integrantes.map((p) => p.nome).join(", ")}` }, integrantes.slice(0, 8).map((p) => avatar(p)),
@@ -1008,12 +1030,13 @@
           seta(-1, "esq", "Escala anterior"),
           h("button", { class: "periodo", onclick: trocarEscala, "aria-label": `Escala de ${E.formatarPeriodo(escala.inicio, escala.fim)}. Trocar ou criar outra` },
             h("span", { class: "linha-status" }, h("span", { class: "rotulo" }, vigencia(escala)),
-              h("span", { class: `selo ${escala.status === "confirmada" ? "ok" : "neutro"}` }, escala.status === "confirmada" ? "Confirmada" : "Rascunho")),
+              seloSituacao(escala)),
             h("b", {}, E.formatarPeriodo(escala.inicio, escala.fim), icone("baixo")),
             h("span", { class: "small muted num" }, `${escala.cultos.length} ${escala.cultos.length === 1 ? "culto" : "cultos"} · ${dias.length} ${dias.length === 1 ? "dia" : "dias"} · ${integrantes.length} integrantes`)),
           seta(1, "dir", "Próxima escala"),
           h("button", { class: "btn icone", "aria-label": "Mais opções da escala", onclick: () => opcoesEscala(escala) }, icone("opcoes"))),
         h("div", { class: "resumo" },
+          !cumprida && !publicada(escala) ? h("button", { class: "btn primario", onclick: () => publicarEscala(escala) }, icone("enviar"), "Publicar") : null,
           h("button", { class: "btn zap", onclick: () => enviarWhatsApp(escala) }, icone("whatsapp"), "Enviar no WhatsApp"),
           cumprida ? null : estado)),
       h("div", { class: "barra-dias" },
@@ -1357,8 +1380,9 @@
     const itens = [
       h("div", { class: "campo" }, "Situação",
         h("div", { class: "segmentado pilha", role: "group", "aria-label": "Situação da escala" },
-          h("button", { "aria-pressed": String(escala.status !== "confirmada"), onclick: () => { fecharAtual(); mudou(() => { escala.status = "rascunho"; }); } }, "Rascunho"),
-          h("button", { "aria-pressed": String(escala.status === "confirmada"), onclick: () => { fecharAtual(); mudou(() => { escala.status = "confirmada"; }); avisar("Escala confirmada."); } }, "Confirmada"))),
+          h("button", { "aria-pressed": String(!publicada(escala)), onclick: () => { fecharAtual(); mudou(() => { escala.status = "rascunho"; }); avisar("A escala voltou a rascunho: a equipe deixa de vê-la."); } }, "Rascunho"),
+          h("button", { "aria-pressed": String(publicada(escala)), onclick: () => { fecharAtual(); publicarEscala(escala); } }, "Publicada")),
+        h("span", { class: "ajuda" }, "Rascunho: só a liderança vê. Publicada: cada integrante vê onde vai servir.")),
       h("button", {
         class: "btn tonal largo", onclick: () => {
           fecharAtual();
@@ -1392,7 +1416,7 @@
     const erros = cumprida ? 0 : contarAvisos(avisosQueVem(e)).resolver.length;
     const sub = cumprida
       ? `Cumprida · ${e.cultos.length} ${e.cultos.length === 1 ? "culto" : "cultos"}`
-      : `${vigencia(e)} · ${e.status === "confirmada" ? "Confirmada" : "Rascunho"}${erros ? ` · ${erros} a resolver` : ""}`;
+      : `${vigencia(e)} · ${publicada(e) ? "Publicada" : "Rascunho"}${erros ? ` · ${erros} a resolver` : ""}`;
     return h("li", {}, h("button", { class: "linha", "aria-current": String(e.id === ui.escalaId), onclick: () => { fecharAtual(true); ui.escalaId = e.id; irPara("escala"); window.scrollTo({ top: 0 }); } },
       h("span", { class: "avatar", "aria-hidden": "true" }, icone(cumprida ? "arquivo" : "calendario")),
       h("span", {}, h("span", { class: "titulo" }, E.formatarPeriodo(e.inicio, e.fim)), h("br"), h("span", { class: "sub" }, sub)),
@@ -1852,6 +1876,7 @@
         h("div", { class: "acoes" }, h("button", { class: "btn texto", onclick: () => { ui.respostaPessoa = null; ui.resposta = null; try { localStorage.removeItem(CHAVE_PESSOA); } catch (e) { /* */ } render(); } }, "Não sou eu"), voltar)),
       existente ? h("p", { class: "selo ok a-esquerda selo-grande" }, `Você respondeu em ${E.formatarData(existente.em.slice(0, 10), "curta")}. Pode mudar e enviar de novo.`)
         : rascunho.trazidas ? h("p", { class: "selo neutro a-esquerda selo-grande selo-texto" }, "Já trouxemos o que você marcou antes para alguns destes dias. Confira e envie.") : null,
+      ondeServe(pessoa),
       h("section", { class: "cartao secao" },
         h("p", {}, "Toque uma vez no dia em que você ", h("b", {}, "pode"), " servir (fica verde). Toque de novo para dizer que ", h("b", {}, "não pode"), " (fica vermelho). Um terceiro toque desmarca. No domingo, a manhã e a noite se marcam separadas."),
         legendaMarcas(),
@@ -1860,6 +1885,54 @@
         aviso,
         h("label", { class: "campo" }, "Recado para o coordenador (opcional)", h("textarea", { id: "disp-obs", rows: 2, value: rascunho.obs, placeholder: "Ex.: no dia 01/11 só posso à noite", oninput: (e) => { rascunho.obs = e.target.value; } }))),
       h("div", { class: "barra-envio" }, h("button", { class: "btn primario largo", onclick: () => enviarResposta(pessoa, periodo, rascunho) }, icone("enviar"), contagem)));
+  }
+
+  /** Cultos das escalas publicadas, de hoje em diante, em que a pessoa serve. */
+  function cultosDaPessoa(pessoaId) {
+    const lista = [];
+    for (const e of state.escalas) {
+      if (!publicada(e)) continue;
+      for (const c of e.cultos) {
+        if (c.data < hoje()) continue;
+        const funcoes = (c.equipe || []).filter((v) => v.pessoaId === pessoaId).map((v) => E.nomeFuncao(state, v.funcao));
+        if (funcoes.length) lista.push({ escala: e, culto: c, funcoes: [...new Set(funcoes)] });
+      }
+    }
+    return lista.sort((a, b) => `${a.culto.data}${a.culto.hora || ""}`.localeCompare(`${b.culto.data}${b.culto.hora || ""}`));
+  }
+
+  /** Para o integrante: onde vai servir (só escalas publicadas), sem nada para editar. */
+  function ondeServe(pessoa) {
+    const lista = cultosDaPessoa(pessoa.id);
+    if (!lista.length) return null;
+    return h("section", { class: "cartao secao" },
+      h("h2", { class: "texto-lg" }, "Onde você serve"),
+      h("ul", { class: "lista" }, lista.slice(0, 8).map((x) => h("li", {}, h("button", { class: "linha", onclick: () => verCultoLeitura(x.escala, x.culto) },
+        h("span", { class: "encolhe" }, h("span", { class: "t" }, `${E.formatarData(x.culto.data, "dia")} · ${x.culto.hora || ""}`), h("br"),
+          h("span", { class: "s small muted" }, `${x.culto.nome} · ${x.funcoes.join(" e ")}`)),
+        icone("dir"))))));
+  }
+
+  /** Culto em modo leitura: equipe por função e músicas, com letra e vídeo quando houver. */
+  function verCultoLeitura(escala, culto) {
+    const fonte = E.liderDe(escala, culto) || culto;
+    const equipe = E.equipePorFuncao(fonte).map((g) => h("li", {}, h("div", { class: "linha" },
+      h("span", { class: "encolhe" }, h("span", { class: "t" }, E.nomeFuncao(state, g.funcao)), h("br"),
+        h("span", { class: "s small muted" }, g.vagas.map((v) => (porId(state.pessoas, v.pessoaId) || {}).nome || "a definir").join(", "))))));
+    const musicas = (fonte.musicas || []).map((m, k) => {
+      const mu = porId(state.musicas, m.id);
+      const momento = E.momentoDaMusica(fonte, k);
+      return h("li", {}, h("div", { class: "linha" },
+        h("span", { class: "encolhe" }, momento && momento.nome ? h("span", { class: "s small muted" }, momento.nome) : null, momento && momento.nome ? h("br") : null,
+          h("span", { class: "t" }, mu ? E.rotuloMusica(mu) : "a definir")),
+        mu && mu.link ? h("a", { class: "btn texto", href: mu.link, target: "_blank", rel: "noopener" }, icone("play"), "Ouvir") : null));
+    });
+    painel({
+      titulo: culto.nome,
+      sub: `${E.formatarData(culto.data, "longa")}${culto.hora ? ` · ${culto.hora}` : ""}`,
+      corpo: [h("h3", { class: "rotulo" }, "Equipe"), h("ul", { class: "lista cartao" }, equipe),
+        h("h3", { class: "rotulo" }, "Músicas"), h("ul", { class: "lista cartao" }, musicas)],
+    });
   }
 
   async function enviarResposta(pessoa, periodo, rascunho) {
@@ -2568,7 +2641,7 @@
 
       secao("Selos e filtros", null,
         exemplo(".selo", "estado curto: ok · alerta · erro · neutro · info · solene",
-          h("span", { class: "selo ok" }, "Confirmada"), h("span", { class: "selo alerta" }, "Aviso"), h("span", { class: "selo erro" }, "2 a resolver"),
+          h("span", { class: "selo ok" }, "Publicada"), h("span", { class: "selo alerta" }, "Aviso"), h("span", { class: "selo erro" }, "2 a resolver"),
           h("span", { class: "selo neutro" }, "Rascunho"), h("span", { class: "selo info" }, "Hoje"), h("span", { class: "selo solene" }, "Culto solene")),
         exemplo(".selo.funcao-selo", "função, com o ícone do instrumento", ...["vocal", "violao", "teclado"].map((f) => h("span", { class: "selo funcao-selo", "data-funcao": visualDaFuncao(f).cor }, icone(visualDaFuncao(f).icone), E.nomeFuncao(state, f) || f))),
         exemplo(".chip", "filtro; aria-pressed marca o ativo", h("button", { class: "chip", "aria-pressed": "true" }, "Todos", h("span", { class: "conta" }, "93")), h("button", { class: "chip", "aria-pressed": "false" }, "Tocados", h("span", { class: "conta" }, "12")), h("span", { class: "chip apoio" }, "Violão · apoio")),

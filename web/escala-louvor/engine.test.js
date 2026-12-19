@@ -836,3 +836,35 @@ test("versão 8: marca 'Canta a Bíblia' só acrescenta, e os grupos para escolh
   const de_novo = E.migrar(s, D.configuracaoBase());
   assert.deepEqual(de_novo.musicas[1].tags, ["cristocentrico", "doutrinario", "biblica"]);
 });
+
+test("domingo à noite com músicas próprias: mesma equipe, repertório separado", () => {
+  const s = novoEstado();
+  const esc = E.gerarEscala(s, { inicio: "2026-10-25", fim: "2026-11-07", seed: 6 });
+  const manha = cultoDe(esc, "dom-manha", "2026-10-25");
+  const noite = cultoDe(esc, "dom-noite", "2026-10-25");
+  const ni = esc.cultos.indexOf(noite);
+  noite.musicasProprias = true;
+  E.sortearCulto(s, esc, ni, () => 0.3);
+  assert.deepEqual(noite.equipe, manha.equipe, "a equipe continua a da manhã");
+  const daManha = new Set(manha.musicas.map((m) => m.id));
+  assert.ok(noite.musicas.every((m) => m.id), "a noite tem todas as músicas escolhidas");
+  assert.ok(noite.musicas.some((m) => !daManha.has(m.id)), "a noite canta outras músicas");
+  // Trocar uma música da manhã não mexe na noite; trocar a pessoa da manhã muda a noite.
+  const antesNoite = noite.musicas.map((m) => m.id).join();
+  E.sortearCampo(s, esc, esc.cultos.indexOf(manha), "m:3");
+  assert.equal(noite.musicas.map((m) => m.id).join(), antesNoite);
+  manha.equipe[0].pessoaId = null;
+  E.sincronizarEscala(esc);
+  assert.equal(noite.equipe[0].pessoaId, null);
+  // A noite pode ser sorteada campo a campo, e música repetida no mesmo dia vira aviso.
+  E.sortearCampo(s, esc, ni, "m:3");
+  noite.musicas[3].id = manha.musicas[3].id;
+  assert.ok(E.validarEscala(s, esc).some((a) => a.ci === ni && a.campo === "m:3" && /repete/.test(a.msg)));
+  assert.ok(!E.validarEscala(s, esc).some((a) => a.ci === ni && a.campo.startsWith("e:")), "equipe avisada só na manhã");
+  // Gerar de novo mantém a escolha e já sorteia as músicas da noite.
+  const de_novo = E.gerarEscala(s, { inicio: esc.inicio, fim: esc.fim, seed: 9 }, esc);
+  const noite2 = de_novo.cultos.find((c) => c.id === noite.id);
+  assert.equal(noite2.musicasProprias, true);
+  assert.ok(noite2.musicas.every((m) => m.id));
+  assert.match(E.textoWhatsApp(s, de_novo), /Músicas às 18:00/);
+});

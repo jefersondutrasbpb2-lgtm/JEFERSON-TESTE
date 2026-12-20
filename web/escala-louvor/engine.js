@@ -414,6 +414,14 @@
     return culto && culto.acompanha ? (escala.cultos || []).find((c) => c.id === culto.acompanha && c !== culto) || null : null;
   }
 
+  /**
+   * O culto de quem este copia as músicas: o líder, a não ser que este tenha "músicas próprias"
+   * (ex.: domingo à noite com a mesma equipe da manhã, mas outro repertório).
+   */
+  function liderMusical(escala, culto) {
+    return culto && culto.musicasProprias ? null : liderDe(escala, culto);
+  }
+
   /** Liga cada culto configurado com "acompanha" ao culto líder do mesmo dia. */
   function vincularCultos(state, escala) {
     for (const c of escala.cultos) {
@@ -434,6 +442,7 @@
     const lider = liderDe(escala, culto);
     if (!lider) return ordenarLiturgia(culto);
     culto.equipe = lider.equipe.map((s) => ({ funcao: s.funcao, pessoaId: s.pessoaId }));
+    if (culto.musicasProprias) return ordenarLiturgia(culto); // só a equipe vem do líder
     const restantes = lider.musicas.map((m) => ({ tipo: m.tipo, id: m.id }));
     const nova = culto.musicas.map((m) => {
       const i = m.id ? restantes.findIndex((r) => r.id === m.id) : -1;
@@ -468,8 +477,8 @@
     for (const e of escalas) {
       const atual = !!escala && e.id === escala.id;
       (e.cultos || []).forEach((c, ci) => {
-        if (liderDe(e, c)) return;
-        (c.equipe || []).forEach((s, si) => {
+        if (liderMusical(e, c)) return;
+        if (!liderDe(e, c)) (c.equipe || []).forEach((s, si) => {
           if (!(atual && ignorar === `${ci}:e:${si}`)) add(usos.pessoas, s.pessoaId, c.data, { atual, ci });
         });
         (c.musicas || []).forEach((m, k) => {
@@ -611,12 +620,13 @@
   /** Preenche os campos vazios (e não fixados) de um culto já montado. */
   function preencherCulto(state, escala, ci, rand) {
     const culto = escala.cultos[ci];
-    if (liderDe(escala, culto)) return sincronizarCulto(escala, culto);
+    if (liderMusical(escala, culto)) return sincronizarCulto(escala, culto);
+    if (liderDe(escala, culto)) sincronizarCulto(escala, culto); // a equipe vem do líder; as músicas são escolhidas abaixo
     const fixo = new Set(culto.travados || []);
     const titulares = (f) => (state.pessoas || []).filter((p) => p.ativo !== false && nivelFuncao(p, f) === "principal").length;
     // Funções com menos gente são preenchidas primeiro, para não "gastar" quem é insubstituível.
     const ordem = culto.equipe.map((s, si) => si).sort((a, b) => titulares(culto.equipe[a].funcao) - titulares(culto.equipe[b].funcao));
-    for (const si of ordem) {
+    for (const si of liderDe(escala, culto) ? [] : ordem) {
       const vaga = culto.equipe[si];
       if (vaga.pessoaId || fixo.has(`e:${si}`)) continue;
       const c = escolher(candidatosPessoa(state, escala, ci, si), (x) => x.score, rand, 0.5);
@@ -648,6 +658,7 @@
     novo.id = velho.id;
     novo.avulso = !!velho.avulso;
     novo.obs = velho.obs || "";
+    if (velho.musicasProprias) novo.musicasProprias = true;
     const travados = new Set();
     novo.equipe.forEach((s, si) => {
       const v = velho.equipe[si];
@@ -709,7 +720,10 @@
     // Os cultos solenes escolhem primeiro: o repertório apto a eles costuma ser o mais curto.
     const ordem = escala.cultos.map((_, ci) => ci).sort((a, b) => (escala.cultos[b].solene ? 1 : 0) - (escala.cultos[a].solene ? 1 : 0) || a - b);
     // Com `vazia`, a escala sai só com as vagas: quem monta escolhe pessoas e músicas à mão.
-    if (!opcoes.vazia) ordem.filter((ci) => !escala.cultos[ci].acompanha).forEach((ci) => preencherCulto(state, escala, ci, rand));
+    if (!opcoes.vazia) {
+      ordem.filter((ci) => !escala.cultos[ci].acompanha).forEach((ci) => preencherCulto(state, escala, ci, rand));
+      ordem.filter((ci) => escala.cultos[ci].acompanha && escala.cultos[ci].musicasProprias).forEach((ci) => preencherCulto(state, escala, ci, rand));
+    }
     return sincronizarEscala(escala);
   }
 
@@ -799,8 +813,8 @@
   function sortearCampo(state, escala, ci, campo, rand) {
     rand = rand || Math.random;
     const culto = escala.cultos[ci];
-    if (liderDe(escala, culto)) return escala; // segue o culto líder
     const [tipo, n] = campo.split(":");
+    if (liderDe(escala, culto) && (tipo === "e" || liderMusical(escala, culto))) return escala; // segue o culto líder
     const i = Number(n);
     if (tipo === "e") {
       const atual = culto.equipe[i].pessoaId;
@@ -818,8 +832,8 @@
   function sortearCulto(state, escala, ci, rand) {
     const culto = escala.cultos[ci];
     const fixo = new Set(culto.travados || []);
-    if (!liderDe(escala, culto)) {
-      culto.equipe.forEach((s, si) => { if (!fixo.has(`e:${si}`)) s.pessoaId = null; });
+    if (!liderMusical(escala, culto)) {
+      if (!liderDe(escala, culto)) culto.equipe.forEach((s, si) => { if (!fixo.has(`e:${si}`)) s.pessoaId = null; });
       culto.musicas.forEach((m, k) => { if (!fixo.has(`m:${k}`)) m.id = null; });
       preencherCulto(state, escala, ci, rand || Math.random);
     }
@@ -843,8 +857,8 @@
     for (const e of state.escalas || []) {
       if (escalaCumprida(e, hoje)) continue;
       e.cultos.forEach((c, ci) => {
-        if (c.data < hoje || liderDe(e, c)) return;
-        const junto = e.cultos.filter((x) => liderDe(e, x) === c);
+        if (c.data < hoje || liderMusical(e, c)) return;
+        const junto = e.cultos.filter((x) => liderMusical(e, x) === c);
         const dow = diaSemana(c.data);
         lista.push({ escala: e, ci, culto: c, junto, fimDeSemana: dow === 0 || dow === 6, solene: !!c.solene || junto.some((x) => x.solene) });
       });
@@ -859,7 +873,7 @@
   function adicionarMusicaAoCulto(state, escala, ci, musicaId) {
     const m = porId(state.musicas, musicaId);
     let culto = escala.cultos[ci];
-    culto = liderDe(escala, culto) || culto;
+    culto = liderMusical(escala, culto) || culto;
     if (!m) return { ok: false, motivo: "música não encontrada" };
     if (culto.musicas.some((v) => v.id === musicaId)) return { ok: false, motivo: "já está neste culto" };
     let k = culto.musicas.findIndex((v) => v.tipo === m.tipo && !v.id);
@@ -1021,7 +1035,7 @@
     rand = rand || Math.random;
     let mudaram = 0;
     escala.cultos.forEach((culto, ci) => {
-      if (culto.data < hoje || liderDe(escala, culto)) return;
+      if (culto.data < hoje || liderMusical(escala, culto)) return;
       const antes = JSON.stringify([culto.musicas, culto.travados]);
       ordenarLiturgia(culto);
       const cfg = porId(state.cultos, culto.cultoId);
@@ -1074,9 +1088,10 @@
     const avisos = [];
     const intervalo = ((state.regras && state.regras.intervaloMusicaSemanas) || 0) * 7;
     escala.cultos.forEach((culto, ci) => {
-      if (liderDe(escala, culto)) return; // tudo o que vale para o líder vale para ele
+      if (liderMusical(escala, culto)) return; // tudo o que vale para o líder vale para ele
       const push = (nivel, campo, msg) => avisos.push({ ci, campo, nivel, msg });
-      culto.equipe.forEach((s, si) => {
+      // Com músicas próprias, a equipe é a do líder (avisada lá); aqui só as músicas.
+      if (!liderDe(escala, culto)) culto.equipe.forEach((s, si) => {
         const campo = `e:${si}`;
         const funcao = nomeFuncao(state, s.funcao);
         // Com a regra "só quem pode", a vaga vazia está esperando alguém marcar "posso": não é um erro.
@@ -1101,7 +1116,7 @@
         if (faltam.length) push("erro", campo, momento.id === "trinitario"
           ? `O 1º Salmos e Hinos precisa ser ${faltam.map((t) => nomeTag(state, t)).join(" e ")} (${rotuloMusica(m)} não está marcado)`
           : `${rotuloMusica(m)} não está marcada como ${faltam.map((t) => nomeTag(state, t)).join(" e ")}`);
-        const antes = escala.cultos.find((outro, cj) => cj < ci && !liderDe(escala, outro) && Math.abs(diasEntre(outro.data, culto.data)) < intervalo && outro.musicas.some((x) => x.id === vaga.id));
+        const antes = escala.cultos.find((outro, cj) => cj < ci && !liderMusical(escala, outro) && Math.abs(diasEntre(outro.data, culto.data)) < intervalo && outro.musicas.some((x) => x.id === vaga.id));
         if (antes) push("alerta", campo, `${rotuloMusica(m)} repete a de ${formatarData(antes.data, "dia")}`);
       });
     });
@@ -1227,7 +1242,7 @@
       if (c.musicas.length) linhas.push("", "🎵 Músicas", ...musicasNaLiturgia(c));
       for (const s of seguidores) {
         if (s.musicas.map((m) => m.id).join() === c.musicas.map((m) => m.id).join()) continue;
-        linhas.push("", `Ordem às ${s.hora || s.nome}:`, ...musicasNaLiturgia(s));
+        linhas.push("", s.musicasProprias ? `🎵 Músicas às ${s.hora || s.nome}` : `Ordem às ${s.hora || s.nome}:`, ...musicasNaLiturgia(s));
       }
       for (const x of todos) if (x.obs) linhas.push(`Obs.${todos.length > 1 ? ` (${x.hora})` : ""}: ${x.obs}`);
     }
@@ -1434,7 +1449,7 @@
     gerarEscala, preencherCulto, adicionarCultoExtra, sortearCampo, sortearCulto, colocarMusica, moverMusica,
     adicionarVaga, removerVaga, adicionarMusica, removerMusica, esvaziarEscala, TEMAS_HINARIO, temaDoHino, subtemaDoHino, tambemServeEm, hinoNoAssunto,
     validarEscala, resumoPessoas, equipePorFuncao, textoWhatsApp,
-    lerListaMusicas, lerTags, migrar, grupoParaEscolher, GRUPOS_ESCOLHER,
+    lerListaMusicas, lerTags, migrar, liderMusical, grupoParaEscolher, GRUPOS_ESCOLHER,
     respostaDe, disponivelEm, disponivelNoCulto, estadoNoDia, turnoDe, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
     cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,

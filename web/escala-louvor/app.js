@@ -240,7 +240,7 @@
     const principais = esc.cultos.filter((c) => !E.liderDe(esc, c));
     const vagas = principais.flatMap((c) => c.equipe);
     const cheias = vagas.filter((v) => v.pessoaId).length;
-    const musicas = principais.flatMap((c) => c.musicas);
+    const musicas = esc.cultos.filter((c) => !E.liderMusical(esc, c)).flatMap((c) => c.musicas);
     const comMusica = musicas.filter((m) => m.id).length;
     const vezes = {};
     for (const v of vagas) if (v.pessoaId) vezes[v.pessoaId] = (vezes[v.pessoaId] || 0) + 1;
@@ -1156,8 +1156,12 @@
 
     // Qual lista de músicas está à mostra (num cartão com dois horários).
     const mostrado = porId(grupo, ui.ordemDe[culto.id]) || culto;
-    const ehSeguidor = mostrado !== culto;
     const mci = escala.cultos.indexOf(mostrado);
+    // Seguidor "só de ordem": repete as músicas do líder. Com músicas próprias, é editado como um culto à parte.
+    const proprias = mostrado !== culto && !!mostrado.musicasProprias;
+    const ehSeguidor = mostrado !== culto && !proprias;
+    const fixoM = new Set(mostrado.travados || []);
+    const avisoM = (campo) => porCampo[`${mci}|${campo}`];
 
     const equipe = E.equipePorFuncao(culto).map((g) => h("div", { class: "funcao" },
       h("span", {}, seloFuncao(g.funcao), E.nomeFuncao(state, g.funcao)),
@@ -1175,7 +1179,7 @@
 
     const musicas = mostrado.musicas.map((vaga, k) => {
       const m = porId(state.musicas, vaga.id);
-      const a = ehSeguidor ? null : aviso(`m:${k}`);
+      const a = ehSeguidor ? null : avisoM(`m:${k}`);
       const tags = m ? (m.tags || []).filter((t) => ["trinitario", "cristocentrico", "doutrinario"].includes(t)).map((t) => E.nomeTag(state, t)).join(" · ") : "";
       const nome = m ? E.rotuloMusica(m) : "música";
       const momento = E.momentoDaMusica(mostrado, k);
@@ -1184,11 +1188,11 @@
         h("button", {
           class: `musica${m ? "" : " vazia"}`, "data-nivel": a ? a.nivel : null, title: a ? a.msg : null,
           "aria-label": `${momento.nome}: ${m ? E.rotuloMusica(m) : "a definir"}${a ? `. ${a.msg}` : ""}`,
-          onclick: () => (ehSeguidor ? escolherOrdem(escala, mci, k, culto) : escolherMusica(escala, ci, k)),
+          onclick: () => (ehSeguidor ? escolherOrdem(escala, mci, k, culto) : escolherMusica(escala, mci, k)),
         },
           mostrado.solene ? h("span", { class: "momento", "data-momento": momento.id }, momento.nome) : null,
           h("b", {}, m ? E.rotuloMusica(m) : `${E.nomeTipo(vaga.tipo)} a definir`),
-          h("span", { class: "fixa" }, !ehSeguidor && fixo.has(`m:${k}`) ? icone("pino") : null),
+          h("span", { class: "fixa" }, !ehSeguidor && fixoM.has(`m:${k}`) ? icone("pino") : null),
           h("span", { class: "sub" }, [E.nomeTipo(vaga.tipo), m && m.tom ? `tom ${m.tom}` : "", tags, a ? a.msg : ""].filter(Boolean).join(" · "))),
         h("span", { class: "ordem" },
           h("button", { class: "btn icone", "aria-label": `Subir ${nome}`, disabled: !vizinho(-1) || null, onclick: () => mudou(() => E.moverMusica(mostrado, k, -1)) }, icone("cima")),
@@ -1209,10 +1213,26 @@
             seguidores.length ? h("div", { class: "segmentado", role: "group", "aria-label": "Ver a ordem das músicas de qual culto" }, grupo.map((x) => h("button", {
               "aria-pressed": String(x === mostrado), onclick: () => { ui.ordemDe[culto.id] = x.id; render(); },
             }, x.hora || x.nome))) : null,
-            ehSeguidor ? null : h("button", { class: "btn texto mini", "aria-label": `Acrescentar música em ${culto.nome}`, onclick: () => novaVagaMusica(escala, ci) }, icone("mais"), "Música"))),
-        ehSeguidor ? h("p", { class: "small muted" }, `Mesmas músicas do culto das ${culto.hora}. Aqui você muda só a ordem.`) : null,
+            ehSeguidor ? null : h("button", { class: "btn texto mini", "aria-label": `Acrescentar música em ${mostrado.nome}`, onclick: () => novaVagaMusica(escala, mci) }, icone("mais"), "Música"))),
+        seguidores.map((sg) => h("label", { class: "interruptor chave-musicas" },
+          h("span", {}, `Músicas diferentes às ${sg.hora}`,
+            h("small", {}, sg.musicasProprias ? `A equipe é a mesma das ${culto.hora}; o repertório é escolhido à parte.` : `Desligado: às ${sg.hora} repetem as músicas das ${culto.hora}, só muda a ordem.`)),
+          h("input", { type: "checkbox", role: "switch", checked: sg.musicasProprias || null, onchange: (e) => { ui.ordemDe[culto.id] = sg.id; musicasProprias(escala, escala.cultos.indexOf(sg), e.target.checked); } }))),
+        proprias ? h("button", { class: "btn tonal mini a-esquerda", onclick: () => { mudou(() => E.sortearCulto(state, escala, mci)); avisar(`Músicas das ${mostrado.hora} sorteadas. As fixadas ficaram.`); } }, icone("sortear"), `Sortear outras músicas às ${mostrado.hora}`) : null,
         musicas.length ? h("ol", { class: "musicas" }, musicas) : h("p", { class: "small muted" }, "Nenhuma música neste culto ainda.")),
       notas.length ? h("div", { class: "bloco" }, notas.map((x) => h("p", { class: "nota" }, grupo.length > 1 ? `${x.hora}: ${x.obs}` : x.obs))) : null);
+  }
+
+  /** Liga ou desliga o repertório próprio do culto que repete outro (ex.: domingo à noite). */
+  function musicasProprias(escala, ci, ligar) {
+    const culto = escala.cultos[ci];
+    const lider = E.liderDe(escala, culto);
+    if (ligar) {
+      mudou(() => { culto.musicasProprias = true; });
+      avisar(`Às ${culto.hora} agora você escolhe as músicas à parte. Por enquanto estão iguais às das ${lider ? lider.hora : "manhã"}: toque numa para trocar ou sorteie outras.`);
+    } else {
+      comDesfazer(`As ${culto.hora} voltaram a repetir as músicas das ${lider ? lider.hora : "manhã"}.`, () => { delete culto.musicasProprias; culto.travados = (culto.travados || []).filter((t) => !t.startsWith("m:")); E.sincronizarEscala(escala); });
+    }
   }
 
   function irParaCulto(id) {
@@ -2124,12 +2144,12 @@
     const desde = E.somarDias(hoje(), -dias);
     const cultos = [];
     for (const e of state.escalas) for (const c of e.cultos) {
-      if (c.data >= hoje() || c.data < desde || E.liderDe(e, c)) continue;
-      cultos.push(c);
+      if (c.data >= hoje() || c.data < desde || E.liderMusical(e, c)) continue;
+      cultos.push(Object.assign({}, c, { soMusicas: !!E.liderDe(e, c) }));
     }
     cultos.sort((a, b) => `${b.data}${b.hora || ""}`.localeCompare(`${a.data}${a.hora || ""}`));
     const vezes = {};
-    for (const c of cultos) for (const id of new Set((c.equipe || []).map((v) => v.pessoaId).filter(Boolean))) vezes[id] = (vezes[id] || 0) + 1;
+    for (const c of cultos) if (!c.soMusicas) for (const id of new Set((c.equipe || []).map((v) => v.pessoaId).filter(Boolean))) vezes[id] = (vezes[id] || 0) + 1;
     const ranking = state.pessoas.filter((p) => p.ativo !== false).map((p) => ({ p, n: vezes[p.id] || 0 })).sort((a, b) => b.n - a.n || a.p.nome.localeCompare(b.p.nome, "pt-BR"));
     const max = Math.max(1, ...ranking.map((x) => x.n));
     const periodo = (n, t) => h("button", { "aria-pressed": String(dias === n), onclick: () => { ui.histDias = n; render(); } }, t);
@@ -2182,7 +2202,8 @@
 
   /** Culto em modo leitura: equipe por função e músicas, com letra e vídeo quando houver. */
   function verCultoLeitura(escala, culto) {
-    const fonte = E.liderDe(escala, culto) || culto;
+    const fonte = E.liderDe(escala, culto) || culto; // a equipe
+    const fm = E.liderMusical(escala, culto) || culto; // as músicas
     // uma linha por pessoa: nome em destaque, função embaixo; vagas vazias viram uma só linha "Vaga aberta"
     const eu = pessoaDoAparelho();
     const equipe = [];
@@ -2198,9 +2219,9 @@
       if (vazias) equipe.push(h("li", {}, h("div", { class: "linha vaga-aberta" }, h("span", { class: "avatar vazio", "aria-hidden": "true" }, "?"),
         h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, vazias > 1 ? `${vazias} vagas abertas` : "Vaga aberta"), h("span", { class: "sub" }, funcao)))));
     });
-    const musicas = (fonte.musicas || []).map((m, k) => {
+    const musicas = (fm.musicas || []).map((m, k) => {
       const mu = porId(state.musicas, m.id);
-      const momento = E.momentoDaMusica(fonte, k);
+      const momento = E.momentoDaMusica(fm, k);
       return h("li", {}, h("div", { class: "linha" }, h("span", { class: "avatar ordem", "aria-hidden": "true" }, String(k + 1)),
         h("span", { class: "encolhe pilha" }, h("span", { class: "titulo" }, mu ? E.rotuloMusica(mu) : "A definir"),
           momento && momento.nome ? h("span", { class: "sub" }, momento.nome) : null),
@@ -2616,7 +2637,7 @@
       } else if (!u.proxima || data < u.proxima) u.proxima = data;
     };
     for (const m of state.musicas) if (m.ultimaVez) marcar(m.id, m.ultimaVez);
-    for (const e of state.escalas) for (const c of e.cultos) if (!E.liderDe(e, c)) for (const v of c.musicas) if (v.id) marcar(v.id, c.data);
+    for (const e of state.escalas) for (const c of e.cultos) if (!E.liderMusical(e, c)) for (const v of c.musicas) if (v.id) marcar(v.id, c.data);
     return mapa;
   }
 
@@ -3014,7 +3035,7 @@
    * aparelho), anterior e próxima (também pelas setas do teclado).
    */
   async function modoEnsaio(escala, culto, inicio) {
-    const fonte = E.liderDe(escala, culto) || culto;
+    const fonte = E.liderMusical(escala, culto) || culto;
     const itens = (fonte.musicas || []).map((m, k) => ({ m: porId(state.musicas, m.id), momento: E.momentoDaMusica(fonte, k) })).filter((x) => x.m);
     if (!itens.length) return avisar("Este culto ainda não tem músicas.");
     if (itens.some((x) => x.m.tipo === "hino")) { try { await carregarLetras(); } catch (e) { /* mostra sem letra */ } }

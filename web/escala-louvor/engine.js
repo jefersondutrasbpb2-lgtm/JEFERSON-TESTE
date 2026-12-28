@@ -707,7 +707,11 @@
       aMao: !!opcoes.vazia, // montada à mão: as respostas novas não preenchem as vagas sozinhas
       cultos: [],
     };
+    // Cultos da semana tirados à mão desta escala (ex.: o dia virou culto especial): não voltam ao sortear de novo.
+    const removidos = ((anterior && anterior.removidos) || []).filter((x) => x.data >= opcoes.inicio && x.data <= opcoes.fim);
+    if (removidos.length) escala.removidos = removidos;
     for (const oc of listarOcorrencias(state.cultos, opcoes.inicio, opcoes.fim)) {
+      if (removidos.some((x) => x.data === oc.data && x.cultoId === oc.cultoId)) continue;
       const cfg = porId(state.cultos, oc.cultoId);
       const velho = anterior && anterior.cultos.find((c) => c.data === oc.data && c.cultoId === oc.cultoId && !c.avulso);
       escala.cultos.push(velho ? manterFixos(state, velho, cfg) : esqueletoCulto(state, oc.data, cfg));
@@ -838,6 +842,25 @@
       preencherCulto(state, escala, ci, rand || Math.random);
     }
     return sincronizarEscala(escala);
+  }
+
+  /**
+   * Tira um culto da escala. Com `comSeguidores`, saem junto os cultos que repetem a equipe dele
+   * (ex.: o domingo inteiro). Os cultos da semana ficam anotados em `removidos`, para não voltarem
+   * quando a escala for sorteada de novo. Devolve quantos cultos saíram.
+   */
+  function tirarCulto(escala, ci, comSeguidores) {
+    const culto = escala.cultos[ci];
+    if (!culto) return 0;
+    const sair = [culto, ...(comSeguidores ? escala.cultos.filter((c) => c !== culto && c.acompanha === culto.id) : [])];
+    // Quem repetia este culto e fica passa a ser um culto próprio (com a equipe e as músicas que já tinha).
+    for (const c of escala.cultos) if (!sair.includes(c) && c.acompanha === culto.id) { c.acompanha = null; delete c.musicasProprias; }
+    for (const c of sair) {
+      if (c.avulso || !c.cultoId) continue;
+      escala.removidos = (escala.removidos || []).concat([{ data: c.data, cultoId: c.cultoId }]);
+    }
+    escala.cultos = escala.cultos.filter((c) => !sair.includes(c));
+    return sair.length;
   }
 
   /** Coloca a música na posição k; se ela já estava em outra posição do culto, as duas trocam. */
@@ -1449,7 +1472,7 @@
     gerarEscala, preencherCulto, adicionarCultoExtra, sortearCampo, sortearCulto, colocarMusica, moverMusica,
     adicionarVaga, removerVaga, adicionarMusica, removerMusica, esvaziarEscala, TEMAS_HINARIO, temaDoHino, subtemaDoHino, tambemServeEm, hinoNoAssunto,
     validarEscala, resumoPessoas, equipePorFuncao, textoWhatsApp,
-    lerListaMusicas, lerTags, migrar, liderMusical, grupoParaEscolher, GRUPOS_ESCOLHER,
+    lerListaMusicas, lerTags, migrar, liderMusical, tirarCulto, grupoParaEscolher, GRUPOS_ESCOLHER,
     respostaDe, disponivelEm, disponivelNoCulto, estadoNoDia, turnoDe, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
     cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,

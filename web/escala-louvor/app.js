@@ -1433,6 +1433,12 @@
   function opcoesCulto(escala, ci) {
     const culto = escala.cultos[ci];
     const seguidores = escala.cultos.filter((c) => E.liderDe(escala, c) === culto);
+    const tirar = (todos, so) => {
+      fecharAtual();
+      const alvo = so || culto;
+      const quando = `${E.formatarData(alvo.data, "dia")}${so ? ` às ${so.hora}` : ""}`;
+      comDesfazer(todos ? `${quando}: cultos tirados da escala.` : `${alvo.nome} (${quando}) saiu da escala.`, () => { E.tirarCulto(escala, escala.cultos.indexOf(alvo), todos); });
+    };
     const obs = [culto, ...seguidores].map((x) => ({ x, campo: h("textarea", { id: `obs-${x.id}`, rows: 2, placeholder: "Ensaio, roupa, avisos para a equipe…", value: x.obs || "" }) }));
     painel({
       titulo: culto.nome,
@@ -1442,7 +1448,13 @@
         h("button", { class: "btn largo", onclick: () => modoEnsaio(escala, culto, 0) }, icone("livro"), "Modo ensaio: letras em sequência"),
         h("button", { class: "btn tonal largo", onclick: () => { fecharAtual(); mudou(() => E.sortearCulto(state, escala, ci)); avisar("Culto sorteado de novo. O que estava fixado foi mantido."); } }, icone("sortear"), "Sortear este culto de novo"),
         obs.map(({ x, campo }) => h("label", { class: "campo" }, obs.length > 1 ? `Observação · ${x.hora}` : "Observação para a equipe", campo)),
-        culto.avulso ? h("button", { class: "btn perigo largo", onclick: () => { fecharAtual(); comDesfazer("Culto extra removido.", () => { escala.cultos.splice(ci, 1); }); } }, icone("lixo"), "Remover este culto extra") : null,
+        h("button", { class: "btn largo", onclick: () => { fecharAtual(true); cultoEspecialNovo(culto.data); } }, icone("mais"), "Culto especial neste dia"),
+        h("div", { class: "pilha", style: "gap:var(--e-2);border-top:1px solid var(--line);padding-top:var(--e-3)" },
+          h("span", { class: "small muted" }, culto.avulso ? "Remover não apaga a escala: só este culto extra sai." : "Para dias em que o culto da semana não acontece (ex.: virou culto especial). Ao sortear a escala de novo, ele não volta."),
+          seguidores.length
+            ? [h("button", { class: "btn perigo largo", onclick: () => tirar(true) }, icone("lixo"), `Tirar o dia da escala (${[culto, ...seguidores].map((x) => x.hora).join(" e ")})`),
+              ...seguidores.map((sg) => h("button", { class: "btn perigo largo", onclick: () => tirar(false, sg) }, icone("lixo"), `Tirar só o culto das ${sg.hora}`))]
+            : h("button", { class: "btn perigo largo", onclick: () => tirar(false) }, icone("lixo"), culto.avulso ? "Remover este culto extra" : "Tirar este culto da escala")),
       ],
       rodape: (fechar) => [h("button", { class: "btn primario", onclick: () => { fechar(); mudou(() => obs.forEach(({ x, campo }) => { x.obs = campo.value.trim(); })); } }, "Salvar")],
       foco: ".btn.tonal",
@@ -1613,9 +1625,9 @@
     location.reload();
   }
 
-  function cultoEspecialNovo() {
+  function cultoEspecialNovo(dataInicial) {
     const modelos = state.cultos;
-    const f = { data: "", hora: "19:00", nome: "", solene: false, sortear: true, cultoId: (modelos[0] || {}).id };
+    const f = { data: typeof dataInicial === "string" ? dataInicial : "", hora: "19:00", nome: "", solene: false, sortear: true, cultoId: (modelos[0] || {}).id };
     const doModelo = () => { const m = porId(modelos, f.cultoId); if (m) { f.hora = m.hora; f.solene = !!m.solene; } };
     doModelo();
     const corpo = h("div", { class: "pilha pilha-4" });

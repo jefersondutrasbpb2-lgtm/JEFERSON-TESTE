@@ -868,3 +868,31 @@ test("domingo à noite com músicas próprias: mesma equipe, repertório separad
   assert.ok(noite2.musicas.every((m) => m.id));
   assert.match(E.textoWhatsApp(s, de_novo), /Músicas às 18:00/);
 });
+
+test("tirar culto da escala: some do dia, não volta ao sortear de novo e o domingo pode sair inteiro", () => {
+  const s = novoEstado();
+  const esc = E.gerarEscala(s, { inicio: "2026-10-25", fim: "2026-11-07", seed: 6 });
+  const total = esc.cultos.length;
+  const ter = esc.cultos.findIndex((c) => c.data === "2026-10-27");
+  assert.ok(ter >= 0);
+  assert.equal(E.tirarCulto(esc, ter), 1);
+  assert.equal(esc.cultos.length, total - 1);
+  assert.ok(!esc.cultos.some((c) => c.data === "2026-10-27"));
+  // Só a noite de domingo: a manhã fica.
+  const noite = esc.cultos.findIndex((c) => c.cultoId === "dom-noite" && c.data === "2026-11-01");
+  assert.equal(E.tirarCulto(esc, noite), 1);
+  assert.ok(esc.cultos.some((c) => c.cultoId === "dom-manha" && c.data === "2026-11-01"));
+  // O domingo inteiro.
+  const manha = esc.cultos.findIndex((c) => c.cultoId === "dom-manha" && c.data === "2026-10-25");
+  assert.equal(E.tirarCulto(esc, manha, true), 2);
+  assert.ok(!esc.cultos.some((c) => c.data === "2026-10-25"));
+  // Sortear de novo não traz de volta os cultos tirados.
+  const nova = E.gerarEscala(s, { inicio: esc.inicio, fim: esc.fim, seed: 3 }, esc);
+  assert.equal(nova.cultos.length, total - 4);
+  assert.equal(nova.removidos.length, 4);
+  assert.ok(!nova.cultos.some((c) => c.data === "2026-10-25" || c.data === "2026-10-27"));
+  // Tirar só a manhã: a noite vira um culto próprio, sem repetir ninguém.
+  const m2 = nova.cultos.findIndex((c) => c.cultoId === "dom-manha" && c.data === "2026-11-01");
+  assert.equal(E.tirarCulto(nova, m2), 1);
+  assert.ok(nova.cultos.every((c) => !c.acompanha || nova.cultos.some((x) => x.id === c.acompanha)));
+});

@@ -1148,6 +1148,36 @@
 
   /* ----------------------------------------------------------- resumos */
 
+  /**
+   * Músicas tocadas entre `inicio` e `fim` (só os cultos até `hoje`): por música, quantas vezes e em
+   * quais cultos. O culto que só repete as músicas de outro conta uma vez; a noite com músicas
+   * próprias conta à parte. Mais tocadas primeiro.
+   */
+  function musicasTocadas(state, inicio, fim, hoje) {
+    const ate = hoje && hoje < fim ? hoje : fim;
+    const mapa = new Map();
+    const cultos = [];
+    for (const e of state.escalas || []) {
+      for (const c of e.cultos || []) {
+        if (c.data < inicio || c.data > ate || liderMusical(e, c)) continue;
+        const ids = [...new Set((c.musicas || []).map((v) => v.id).filter((id) => id && porId(state.musicas, id)))];
+        if (!ids.length) continue;
+        cultos.push({ data: c.data, hora: c.hora || "", nome: c.nome, musicas: ids });
+        for (const id of ids) {
+          const x = mapa.get(id) || { musica: porId(state.musicas, id), vezes: 0, cultos: [] };
+          x.vezes++;
+          x.cultos.push({ data: c.data, hora: c.hora || "", nome: c.nome });
+          mapa.set(id, x);
+        }
+      }
+    }
+    const ordemCulto = (a, b) => `${a.data}${a.hora}`.localeCompare(`${b.data}${b.hora}`);
+    cultos.sort(ordemCulto);
+    const musicas = [...mapa.values()].map((x) => Object.assign(x, { cultos: x.cultos.sort(ordemCulto) }))
+      .sort((a, b) => b.vezes - a.vezes || rotuloMusica(a.musica).localeCompare(rotuloMusica(b.musica), "pt-BR", { numeric: true }));
+    return { inicio, fim: ate, musicas, cultos };
+  }
+
   function resumoPessoas(state, escala) {
     const linhas = new Map();
     for (const p of state.pessoas || []) if (p.ativo !== false) linhas.set(p.id, { pessoa: p, total: 0, funcoes: {} });
@@ -1472,7 +1502,7 @@
     gerarEscala, preencherCulto, adicionarCultoExtra, sortearCampo, sortearCulto, colocarMusica, moverMusica,
     adicionarVaga, removerVaga, adicionarMusica, removerMusica, esvaziarEscala, TEMAS_HINARIO, temaDoHino, subtemaDoHino, tambemServeEm, hinoNoAssunto,
     validarEscala, resumoPessoas, equipePorFuncao, textoWhatsApp,
-    lerListaMusicas, lerTags, migrar, liderMusical, tirarCulto, grupoParaEscolher, GRUPOS_ESCOLHER,
+    lerListaMusicas, lerTags, migrar, liderMusical, tirarCulto, musicasTocadas, grupoParaEscolher, GRUPOS_ESCOLHER,
     respostaDe, disponivelEm, disponivelNoCulto, estadoNoDia, turnoDe, diasDeCulto, soQuemPode,
     listaLouvores, textoListaLouvores,
     cultosParaAdicionar, adicionarMusicaAoCulto, ajustarEscalaComRespostas, cultoEspecial,

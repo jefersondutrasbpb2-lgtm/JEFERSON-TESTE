@@ -896,3 +896,24 @@ test("tirar culto da escala: some do dia, não volta ao sortear de novo e o domi
   assert.equal(E.tirarCulto(nova, m2), 1);
   assert.ok(nova.cultos.every((c) => !c.acompanha || nova.cultos.some((x) => x.id === c.acompanha)));
 });
+
+test("músicas tocadas num período: conta cada culto, a noite com músicas próprias à parte, só até hoje", () => {
+  const s = novoEstado();
+  const esc = E.gerarEscala(s, { inicio: "2026-10-25", fim: "2026-11-07", seed: 6 });
+  s.escalas = [esc];
+  const r = E.musicasTocadas(s, "2026-10-25", "2026-11-07", "2026-11-01");
+  assert.equal(r.fim, "2026-11-01");
+  assert.ok(r.cultos.every((c) => c.data <= "2026-11-01"));
+  // a noite que repete a manhã não conta de novo
+  assert.ok(!r.cultos.some((c) => c.data === "2026-10-25" && c.hora === "18:00"));
+  const soma = r.musicas.reduce((n, x) => n + x.vezes, 0);
+  assert.equal(soma, r.cultos.reduce((n, c) => n + c.musicas.length, 0));
+  assert.ok(r.musicas.every((x, i, a) => i === 0 || a[i - 1].vezes >= x.vezes));
+  // com músicas próprias, a noite entra como culto à parte
+  const noite = esc.cultos.find((c) => c.cultoId === "dom-noite" && c.data === "2026-10-25");
+  noite.musicasProprias = true;
+  E.sortearCulto(s, esc, esc.cultos.indexOf(noite), () => 0.4);
+  const r2 = E.musicasTocadas(s, "2026-10-25", "2026-11-07", "2026-11-01");
+  assert.ok(r2.cultos.some((c) => c.data === "2026-10-25" && c.hora === "18:00"));
+  assert.equal(E.musicasTocadas(s, "2025-01-01", "2025-12-31", "2026-11-01").musicas.length, 0);
+});

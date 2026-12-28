@@ -2166,7 +2166,8 @@
     const max = Math.max(1, ...ranking.map((x) => x.n));
     const periodo = (n, t) => h("button", { "aria-pressed": String(dias === n), onclick: () => { ui.histDias = n; render(); } }, t);
     return h("div", { class: "tela" },
-      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Histórico"), h("p", { class: "muted" }, "Quem serviu e o que foi cantado nos cultos que já passaram."))),
+      h("div", { class: "cabecalho" }, h("div", {}, h("h1", {}, "Histórico"), h("p", { class: "muted" }, "Quem serviu e o que foi cantado nos cultos que já passaram.")),
+        h("div", { class: "acoes" }, h("button", { class: "btn", onclick: baixarMusicasPDF }, icone("baixar"), "Músicas tocadas (PDF)"))),
       h("div", { class: "segmentado", role: "group", "aria-label": "Período" }, periodo(30, "30 dias"), periodo(90, "90 dias"), periodo(365, "1 ano")),
       h("section", { class: "cartao" },
         h("div", { class: "cartao-cab" }, h("h2", {}, icone("pessoas"), "Quantas vezes cada um serviu")),
@@ -2184,6 +2185,83 @@
               h("span", { class: "sub" }, nomes.join(", ") || "Sem equipe registrada"),
               mus.length ? h("span", { class: "sub" }, icone("musica"), " ", mus.join(" · ")) : null)));
         })) : h("div", { class: "secao" }, h("p", { class: "muted" }, "Nenhum culto nesse período."))));
+  }
+
+  /** Escolhe o período e gera o relatório das músicas tocadas, para salvar em PDF (pela impressão). */
+  function baixarMusicasPDF() {
+    const f = { periodo: "3m", inicio: E.somarDias(hoje(), -90), fim: hoje(), ordem: "vezes" };
+    const PERIODOS = [["3m", "Últimos 3 meses", 91], ["6m", "Últimos 6 meses", 182], ["1a", "Último ano", 365], ["outro", "Escolher datas", 0]];
+    const corpo = h("div", { class: "pilha pilha-4" });
+    const desenhar = () => {
+      const r = E.musicasTocadas(state, f.inicio, f.fim, hoje());
+      corpo.replaceChildren(
+        h("div", { class: "campo" }, "Período",
+          h("div", { class: "segmentado pilha", role: "group", "aria-label": "Período" }, PERIODOS.map(([id, nome, dias]) => h("button", {
+            "aria-pressed": String(f.periodo === id),
+            onclick: () => { f.periodo = id; if (dias) { f.inicio = E.somarDias(hoje(), -dias); f.fim = hoje(); } desenhar(); },
+          }, nome)))),
+        f.periodo === "outro" ? h("div", { class: "duas-colunas", style: "display:grid;grid-template-columns:1fr 1fr;gap:var(--e-3)" },
+          h("label", { class: "campo" }, "De", h("input", { type: "date", value: f.inicio, max: hoje(), onchange: (e) => { f.inicio = e.target.value || f.inicio; desenhar(); } })),
+          h("label", { class: "campo" }, "Até", h("input", { type: "date", value: f.fim, max: hoje(), onchange: (e) => { f.fim = e.target.value || f.fim; desenhar(); } }))) : null,
+        h("div", { class: "campo" }, "Ordem",
+          h("div", { class: "segmentado pilha", role: "group", "aria-label": "Ordem" },
+            h("button", { "aria-pressed": String(f.ordem === "vezes"), onclick: () => { f.ordem = "vezes"; desenhar(); } }, "Mais tocadas"),
+            h("button", { "aria-pressed": String(f.ordem === "cultos"), onclick: () => { f.ordem = "cultos"; desenhar(); } }, "Por culto"))),
+        h("p", { class: r.musicas.length ? "faixa info" : "faixa alerta" }, icone(r.musicas.length ? "info" : "alerta"),
+          r.musicas.length ? `${E.formatarPeriodo(r.inicio, r.fim)}: ${r.musicas.length} ${r.musicas.length === 1 ? "música" : "músicas"} em ${r.cultos.length} ${r.cultos.length === 1 ? "culto" : "cultos"}.` : "Nenhuma música registrada nesse período."),
+        h("p", { class: "small muted" }, "No próximo passo, escolha \"Salvar como PDF\" (no celular, em Compartilhar ou Imprimir)."));
+    };
+    desenhar();
+    painel({
+      titulo: "Músicas tocadas em PDF",
+      sub: "Relatório das músicas cantadas nos cultos que já aconteceram.",
+      corpo,
+      rodape: (fechar) => [h("button", { class: "btn primario", onclick: () => {
+        const r = E.musicasTocadas(state, f.inicio, f.fim, hoje());
+        if (!r.musicas.length) return avisar("Nenhuma música registrada nesse período.");
+        fechar(true);
+        imprimirRelatorio(relatorioMusicas(r, f.ordem), `Músicas tocadas ${r.inicio} a ${r.fim}`);
+      } }, icone("baixar"), "Gerar PDF")],
+      foco: ".segmentado button",
+    });
+  }
+
+  /** O relatório em si: cabeçalho, números e a tabela (ou os cultos, um a um). */
+  function relatorioMusicas(r, ordem) {
+    const igreja = (state.igreja && state.igreja.nome) || "";
+    const data = (d) => { const [a, m, dia] = d.split("-"); return `${dia}/${m}/${a}`; };
+    const tipo = (m) => (m.tipo === "hino" ? "Salmos e Hinos" : "Louvor");
+    const nome = (m) => (m.tipo === "hino" && m.numero ? `${m.numero} · ${m.titulo || ""}` : m.titulo || "");
+    const hinos = r.musicas.filter((x) => x.musica.tipo === "hino").length;
+    return h("article", { class: "relatorio" },
+      h("header", {},
+        h("p", { class: "rel-igreja" }, `${igreja ? `${igreja} · ` : ""}Ministério de louvor`),
+        h("h1", {}, "Músicas tocadas"),
+        h("p", {}, `De ${data(r.inicio)} a ${data(r.fim)} · gerado em ${data(hoje())}`)),
+      h("div", { class: "rel-numeros" },
+        h("div", {}, h("b", {}, String(r.cultos.length)), h("span", {}, "cultos")),
+        h("div", {}, h("b", {}, String(r.musicas.length)), h("span", {}, "músicas diferentes")),
+        h("div", {}, h("b", {}, String(hinos)), h("span", {}, "Salmos e Hinos")),
+        h("div", {}, h("b", {}, String(r.musicas.length - hinos)), h("span", {}, "louvores"))),
+      ordem === "cultos"
+        ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Data"), h("th", {}, "Culto"), h("th", {}, "Músicas"))),
+          h("tbody", {}, r.cultos.map((c) => h("tr", {}, h("td", { class: "rel-nowrap" }, `${data(c.data)}${c.hora ? ` ${c.hora}` : ""}`), h("td", {}, c.nome),
+            h("td", {}, c.musicas.map((id) => { const m = porId(state.musicas, id); return m ? (m.tipo === "hino" && m.numero ? `SH ${m.numero} ${m.titulo || ""}` : m.titulo) : ""; }).join("; "))))))
+        : h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Música"), h("th", {}, "Tipo"), h("th", { class: "rel-num" }, "Vezes"), h("th", {}, "Datas"))),
+          h("tbody", {}, r.musicas.map((x, i) => h("tr", {}, h("td", { class: "rel-num" }, String(i + 1)), h("td", {}, nome(x.musica)), h("td", { class: "rel-nowrap" }, tipo(x.musica)),
+            h("td", { class: "rel-num" }, String(x.vezes)), h("td", {}, x.cultos.map((c) => E.formatarData(c.data, "curta")).join(", ")))))));
+  }
+
+  /** Põe o relatório na área de impressão e abre a janela de imprimir (onde se escolhe "Salvar como PDF"). */
+  function imprimirRelatorio(conteudo, titulo) {
+    const area = document.getElementById("impressao");
+    area.replaceChildren(conteudo);
+    const tituloAntes = document.title;
+    document.title = titulo; // vira o nome sugerido do arquivo PDF
+    document.body.classList.add("imprimindo");
+    const fim = () => { document.body.classList.remove("imprimindo"); area.replaceChildren(); document.title = tituloAntes; window.removeEventListener("afterprint", fim); };
+    window.addEventListener("afterprint", fim);
+    setTimeout(() => window.print(), 80);
   }
 
   /** Cultos das escalas publicadas, de hoje em diante, em que a pessoa serve. */
@@ -2752,6 +2830,7 @@
         h("div", {}, h("h1", {}, "Músicas"), h("p", { class: "muted medida" }, `No culto solene entram Salmos e Hinos marcados como ${nomes(r.soleneTagsHinario)} e louvores marcados como ${nomes(r.soleneTagsLouvor)}.`)),
         h("div", { class: "acoes" },
           h("button", { class: "btn", onclick: compartilharLouvores }, icone("compartilhar"), "Compartilhar louvores"),
+          h("button", { class: "btn", onclick: baixarMusicasPDF }, icone("baixar"), "Tocadas (PDF)"),
           modoIntegrante() ? null : h("button", { class: "btn", onclick: importarMusicas }, icone("importar"), "Importar"),
           modoIntegrante() ? null : h("button", { class: "btn primario", onclick: () => editarMusica(null) }, icone("mais"), "Música"))),
       h("div", { class: "busca" }, icone("busca"), h("input", { type: "search", id: "busca-musicas", placeholder: "Número, título ou trecho da letra", "aria-label": "Buscar músicas", value: ui.busca, oninput: (e) => { ui.busca = e.target.value; desenhar(); } })),

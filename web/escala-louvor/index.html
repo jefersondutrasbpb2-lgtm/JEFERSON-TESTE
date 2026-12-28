@@ -922,7 +922,27 @@
   .forte { font-weight: 700 !important; }
   .rotulo-grupo { margin: var(--e-2) 0 var(--e-05) !important; }
 
+  /* relatório para PDF: só aparece na impressão */
+  #impressao { display: none; }
+  .relatorio { font-family: var(--f-texto); color: #111; }
+  .relatorio header { border-bottom: 2px solid #0b1f3a; padding-bottom: 8pt; margin-bottom: 10pt; }
+  .relatorio h1 { font-family: var(--f-titulo); font-size: 20pt; margin: 2pt 0; color: #0b1f3a; }
+  .relatorio header p { margin: 0; color: #444; font-size: 10pt; }
+  .relatorio .rel-igreja { text-transform: uppercase; letter-spacing: 0.08em; font-size: 8.5pt; font-weight: 700; color: #b8860b; }
+  .rel-numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin-bottom: 12pt; }
+  .rel-numeros div { border: 1px solid #ccc; border-radius: 6pt; padding: 6pt 8pt; }
+  .rel-numeros b { display: block; font-size: 16pt; font-family: var(--f-titulo); }
+  .rel-numeros span { font-size: 8.5pt; color: #555; }
+  .relatorio table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .relatorio th { text-align: left; border-bottom: 1.5px solid #0b1f3a; padding: 4pt; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.04em; }
+  .relatorio td { border-bottom: 1px solid #ddd; padding: 4pt; vertical-align: top; }
+  .relatorio tr { break-inside: avoid; }
+  .relatorio .rel-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .relatorio .rel-nowrap { white-space: nowrap; }
   @media print {
+    body.imprimindo > *:not(#impressao) { display: none !important; }
+    body.imprimindo #impressao { display: block; }
+    @page { margin: 14mm; }
     body { background: #fff; color: #000; font-size: 10.5pt; }
     .lateral, .topo, .nav-inferior, .seletor-escala .btn.icone, .resumo, .ordem, .culto-cab .btn, .aviso-rodape, .faixa { display: none !important; }
     .moldura { display: block; }
@@ -968,6 +988,7 @@
 </div>
 <div id="camada"></div>
 <div id="avisos-rodape" aria-live="polite"></div>
+<div id="impressao"></div>
 <script src="engine.js" defer></script>
 <script src="dados-iniciais.js" defer></script>
 <script src="app.js" defer></script>

@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap">
-  <script type="module" crossorigin src="./assets/app.js?v=3ca0e1d84b"></script>
-  <link rel="stylesheet" crossorigin href="./assets/estilo.css?v=46eb2c7d7e">
+  <script type="module" crossorigin src="./assets/app.js?v=0d14da66ba"></script>
+  <link rel="stylesheet" crossorigin href="./assets/estilo.css?v=54fd8449ef">
 </head>
 <body>
 <a class="pular" href="#principal">Pular para o conteúdo</a>
@@ -232,9 +232,14 @@ Em             C
       <div class="songbar">
         <button class="btn primary" id="repVoltar">‹ Voltar</button>
         <span class="sp"></span>
+        <div class="menuwrap">
+          <button class="btn" id="repCopiar" aria-expanded="false" aria-haspopup="true" aria-label="Copiar para outro culto"><span aria-hidden="true">⧉ </span>Copiar<span class="so-larga"> para outro culto</span></button>
+          <div class="menu" id="repCopiarMenu" hidden></div>
+        </div>
         <button class="btn" id="repImprimir">Imprimir</button>
       </div>
       <div class="rep-cab"><h1 id="repTit">Repertório</h1><p id="repSub"></p></div>
+      <p class="status rep-nota" id="repNota" aria-live="polite"></p>
       <div class="repform">
         <label>Nome<input type="text" id="repNome" placeholder="Culto de domingo à noite"></label>
         <label>Data (opcional)<input type="date" id="repData"></label>

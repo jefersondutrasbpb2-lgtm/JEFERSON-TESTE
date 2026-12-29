@@ -372,6 +372,23 @@ Com `prefers-reduced-motion: reduce`, as transições de barra e progresso são 
   tocar pula para a música. Foco vai para a atual; Esc fecha só a lista (o 2º Esc sai do culto).
 - Impressão: a capa lista "Momento: Música  Tom".
 
+## 10i. Copiar repertório para outro culto
+
+- No editor do repertório, botão **⧉ Copiar para outro culto** (no celular só "⧉ Copiar"; desabilitado
+  sem músicas). O menu sugere, em ordem de data, o próximo domingo, quinta e terça **que ainda não têm
+  repertório com músicas**, mais "Outra data (escolho no calendário)" e "Pasta sem data".
+- A cópia leva as mesmas músicas, tons (`semis`) e momentos; é salva na hora e aberta, com o aviso
+  "Cópia de “Nome” (dd/mm): mesmas músicas, tons e momentos." O original não muda.
+- Se o dia escolhido já tem um repertório **vazio** (ex.: criado pelo "+ Montar"), ele recebe as músicas
+  em vez de ficar um a mais.
+- Nome: os nomes padrão ("Culto de domingo/quinta-feira/terça-feira") acompanham o dia da data, também
+  quando se troca a data no campo (dia sem culto fixo vira "Culto especial"). Nome escrito pela equipe
+  (ex.: "Culto especial Natal") fica como está.
+- Trocar a data para um dia que já tem outro repertório com músicas mostra "Atenção: “Nome” já está
+  marcado para dd/mm. Os dois ficam na lista."
+- Gravação: o repertório alterado é guardado na hora da mudança; voltar para a lista ou abrir outro antes
+  dos 700 ms envia a alteração já (antes ela podia se perder).
+
 ## 11. Código
 
 - `assets/app.js`: os nomes do arquivo inteiro são legíveis (`renderizar`, `abrirCifra`,

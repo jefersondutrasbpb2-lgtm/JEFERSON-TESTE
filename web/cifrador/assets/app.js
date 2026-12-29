@@ -2298,7 +2298,9 @@ document.addEventListener("keydown", (e) => {
 /* ===================== Repertórios do culto ===================== */
 let repAtual = null,
   repFila = Promise.resolve(),
-  repTimer = 0;
+  repTimer = 0,
+  repPendente = null, // repertório com alteração esperando para ir ao servidor
+  repNotaBase = ""; // aviso da cópia (“Cópia de …”) mostrado no editor
 const dataLocal = (dt) =>
     `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`,
   proxDomingo = () => {
@@ -2499,6 +2501,7 @@ elemento("repGrid").addEventListener("click", (e) => {
   r && (b.dataset.a === "tocar" ? r.itens.length && entrarCulto(structuredClone(r), 0) : repAbrir(r));
 });
 function repAbrir(r) {
+  repEnviarJa(), fecharMenuCopiar(), (repNotaBase = ""), (elemento("repNota").textContent = "");
   (repAtual = structuredClone(r)),
     (elemento("repLista").hidden = !0),
     (elemento("repEdit").hidden = !1),
@@ -2551,7 +2554,7 @@ elemento("repNovoMenu").addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => e.target.closest("#repNovo, #repNovoMenu") || fecharMenuNovo());
 elemento("repVoltar").onclick = () => {
-  (repAtual = null), repLista();
+  repEnviarJa(), fecharMenuCopiar(), (repAtual = null), repLista();
 };
 function repTitulo() {
   const r = repAtual,
@@ -2567,6 +2570,7 @@ function repItens() {
   const r = repAtual;
   repTitulo();
   elemento("repTocar").disabled = !r.itens.length;
+  elemento("repCopiar").disabled = !r.itens.length;
   elemento("repItens").innerHTML = r.itens.length
     ? r.itens
         .map((it, i) => {
@@ -2629,32 +2633,54 @@ elemento("repSug").addEventListener("click", (e) => {
 });
 for (const id of ["repNome", "repData"])
   elemento(id).addEventListener("input", () => {
+    if (id === "repData") {
+      const nome = nomeParaData(elemento("repNome").value, elemento("repData").value);
+      nome !== elemento("repNome").value && (elemento("repNome").value = nome);
+    }
     (repAtual.nome = elemento("repNome").value),
       (repAtual.data = elemento("repData").value),
       repTitulo(),
+      id === "repData" && repNota(),
       repMudou();
   });
+// Cada alteração espera 700 ms (para juntar o que se digita) e vai para o servidor em fila.
+// O repertório que mudou fica guardado na hora: se a pessoa volta para a lista ou abre outro
+// (ex.: a cópia) antes do tempo acabar, a alteração é enviada já, e não se perde.
 function repMudou() {
-  clearTimeout(repTimer), (elemento("repSalvo").textContent = "Salvando…");
-  repTimer = setTimeout(() => {
-    const atual = repAtual;
-    repFila = repFila.then(async () => {
-      try {
-        const { repertorio: salvo, como } = await biblioteca.salvarRepertorio(atual, atual.updated);
-        (atual.id = salvo.id), (atual.updated = salvo.updated), (atual.nome = salvo.nome);
-        if (repAtual !== atual) return;
-        como === "copia" && (elemento("repNome").value = salvo.nome);
-        elemento("repSalvo").textContent =
-          como === "copia"
-            ? `Outra pessoa alterou este repertório ao mesmo tempo. O seu foi salvo como “${salvo.nome}”.`
-            : como === "pendente"
-              ? "Sem internet: guardado neste aparelho. Vai para o servidor quando a conexão voltar."
-              : "Salvo ✓ · a equipe já vê";
-      } catch (erro) {
-        repAtual === atual && (elemento("repSalvo").textContent = erro.message);
+  const atual = repAtual;
+  repPendente && repPendente !== atual && repEnviar(repPendente);
+  clearTimeout(repTimer), (repPendente = atual), (elemento("repSalvo").textContent = "Salvando…");
+  repTimer = setTimeout(() => repEnviar(atual), 700);
+}
+function repEnviarJa() {
+  repPendente && repEnviar(repPendente);
+}
+function repEnviar(atual) {
+  repPendente === atual && (clearTimeout(repTimer), (repPendente = null));
+  repFila = repFila.then(async () => {
+    try {
+      const { repertorio: salvo, como } = await biblioteca.salvarRepertorio(atual, atual.updated);
+      (atual.id = salvo.id), (atual.updated = salvo.updated), (atual.nome = salvo.nome);
+      if (repAtual !== atual) {
+        // Já voltou para a lista: mostra o que acabou de ser salvo (sem tirar o foco de quem está nela).
+        repAtual ||
+          elemento("repLista").hidden ||
+          elemento("repGrid").contains(document.activeElement) ||
+          repLista();
+        return;
       }
-    });
-  }, 700);
+      como === "copia" && (elemento("repNome").value = salvo.nome);
+      elemento("repSalvo").textContent =
+        como === "copia"
+          ? `Outra pessoa alterou este repertório ao mesmo tempo. O seu foi salvo como “${salvo.nome}”.`
+          : como === "pendente"
+            ? "Sem internet: guardado neste aparelho. Vai para o servidor quando a conexão voltar."
+            : "Salvo ✓ · a equipe já vê";
+    } catch (erro) {
+      repAtual === atual && (elemento("repSalvo").textContent = erro.message);
+    }
+  });
+  return repFila;
 }
 elemento("repTocar").onclick = () => repAtual.itens.length && entrarCulto(structuredClone(repAtual), 0);
 elemento("repApagar").onclick = async () => {
@@ -2664,6 +2690,7 @@ elemento("repApagar").onclick = async () => {
   b.dataset.conf = "";
   try {
     clearTimeout(repTimer),
+      (repPendente = null),
       await repFila,
       repAtual.id && (await biblioteca.apagarRepertorio(repAtual.id)),
       (repAtual = null),
@@ -2674,6 +2701,92 @@ elemento("repApagar").onclick = async () => {
       erro.codigo === "offline" ? "Sem internet: não deu para excluir agora." : erro.message;
   }
 };
+/* ---------- Copiar um repertório para outro culto ---------- */
+// Repete um repertório (as mesmas músicas, tons e momentos) em outro culto: muda só a data.
+// O menu já sugere o próximo domingo, quinta e terça que ainda não têm repertório montado.
+const curtaBR = (data) =>
+    new Date(data + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+  NOMES_DIAS = Object.values(NOMES_CULTO);
+/** Nome padrão (“Culto de domingo”…) acompanha o dia da data; nome escrito pela equipe fica. */
+function nomeParaData(nome, data) {
+  if (!data || !NOMES_DIAS.includes(nome.trim())) return nome;
+  return NOMES_CULTO[diaDaSemana(data)] || "Culto especial";
+}
+/** Primeira data, de hoje em diante, nesse dia da semana sem repertório com músicas. */
+function proximoLivre(dia) {
+  const dt = new Date(proximoDia(dia) + "T12:00");
+  for (let k = 0; k < 52; k++, dt.setDate(dt.getDate() + 7)) {
+    const data = dataLocal(dt);
+    if (!biblioteca.repertorios.some((r) => r.data === data && r.itens.length)) return data;
+  }
+  return proximoDia(dia);
+}
+/** Aviso no editor: de onde veio a cópia e se a data escolhida já tem outro repertório. */
+function repNota() {
+  const r = repAtual,
+    outro =
+      r && r.data && biblioteca.repertorios.find((x) => x.data === r.data && x.id !== r.id && x.itens.length);
+  elemento("repNota").textContent = [
+    repNotaBase,
+    outro ? `Atenção: “${outro.nome}” já está marcado para ${curtaBR(r.data)}. Os dois ficam na lista.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+function fecharMenuCopiar() {
+  (elemento("repCopiarMenu").hidden = !0), elemento("repCopiar").setAttribute("aria-expanded", "false");
+}
+elemento("repCopiar").onclick = (e) => {
+  e.stopPropagation();
+  const menu = elemento("repCopiarMenu");
+  if (!menu.hidden) return fecharMenuCopiar();
+  const dias = [
+    [0, "Domingo"],
+    [4, "Quinta-feira"],
+    [2, "Terça-feira"],
+  ]
+    .map(([dia, nome]) => ({ nome, data: proximoLivre(dia) }))
+    .sort((a, b) => a.data.localeCompare(b.data));
+  menu.innerHTML =
+    '<p class="menu-tit">Fazer uma cópia para o culto de:</p>' +
+    dias.map((d) => `<button data-copia="${d.data}">${d.nome}, ${curtaBR(d.data)}</button>`).join("") +
+    '<button data-copia="outro">Outra data (escolho no calendário)</button>' +
+    '<button data-copia="pasta">Pasta sem data</button>';
+  (menu.hidden = !1), elemento("repCopiar").setAttribute("aria-expanded", "true"), focarMenu(menu);
+};
+elemento("repCopiarMenu").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-copia]");
+  b && copiarRepertorio(b.dataset.copia);
+});
+document.addEventListener(
+  "click",
+  (e) => e.target.closest("#repCopiar, #repCopiarMenu") || fecharMenuCopiar(),
+);
+/** Abre a cópia já salva, com a data do culto escolhido (alvo = data, "outro" ou "pasta"). */
+function copiarRepertorio(alvo) {
+  const origem = repAtual;
+  if (!origem || !origem.itens.length) return;
+  const data = alvo === "pasta" ? "" : alvo === "outro" ? dataLocal(new Date()) : alvo,
+    nome = nomeParaData(origem.nome, data),
+    itens = origem.itens.map((it) => ({ ...it })),
+    // Um repertório vazio já marcado nesse dia (ex.: pelo “+ Montar”) recebe as músicas: não fica um a mais.
+    vazio =
+      alvo !== "outro" &&
+      data &&
+      biblioteca.repertorios.find((r) => r.data === data && !r.itens.length && r.id !== origem.id),
+    nota =
+      `Cópia de “${origem.nome}”${origem.data ? ` (${curtaBR(origem.data)})` : ""}: ` +
+      `mesmas músicas, tons e momentos.` +
+      (alvo === "outro"
+        ? " Escolha a data do culto no campo Data."
+        : alvo === "pasta"
+          ? ""
+          : " Confira a data abaixo.");
+  repAbrir(vazio ? { ...structuredClone(vazio), nome, itens } : { id: null, nome, data, itens });
+  (repNotaBase = nota), repNota();
+  alvo === "outro" && elemento("repData").focus();
+  repMudou();
+}
 // Quando a internet volta, envia o que ficou guardado no aparelho e atualiza a tela aberta.
 window.addEventListener("online", async () => {
   await biblioteca.carregar().catch(() => {});
@@ -2867,19 +2980,22 @@ function focarMenu(menu) {
   primeira && primeira.focus();
 }
 document.addEventListener("keydown", (e) => {
-  const menu = e.target.closest && e.target.closest("#addRepMenu, #repNovoMenu");
+  const menu = e.target.closest && e.target.closest("#addRepMenu, #repNovoMenu, #repCopiarMenu");
   if (!menu) return;
   const botoes = [...menu.querySelectorAll("button:not(:disabled)")],
     i = botoes.indexOf(e.target),
-    dono = menu.id === "addRepMenu" ? elemento("addRepBtn") : elemento("repNovo");
-  if (e.key === "Escape")
-    return e.preventDefault(), menu.id === "addRepMenu" ? fecharMenuRep() : fecharMenuNovo(), dono.focus();
+    [dono, fechar] = {
+      addRepMenu: [elemento("addRepBtn"), fecharMenuRep],
+      repNovoMenu: [elemento("repNovo"), fecharMenuNovo],
+      repCopiarMenu: [elemento("repCopiar"), fecharMenuCopiar],
+    }[menu.id];
+  if (e.key === "Escape") return e.preventDefault(), fechar(), dono.focus();
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     const n = (i + (e.key === "ArrowDown" ? 1 : -1) + botoes.length) % botoes.length;
     botoes[n].focus();
   }
-  if (e.key === "Tab") menu.id === "addRepMenu" ? fecharMenuRep() : fecharMenuNovo();
+  if (e.key === "Tab") fechar();
 });
 document.addEventListener("click", (e) => e.target.closest(".menuwrap") || fecharMenuRep());
 elemento("addRepMenu").addEventListener("click", async (e) => {

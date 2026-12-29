@@ -29,7 +29,8 @@ App de cifras do ministério de louvor da Igreja Evangélica Congregacional de P
   tela ligado, ↑ ↓, espaço e Enter também.
 - **Tablatura:** linhas como `e|--3--5--|` aparecem em fonte de largura fixa, alinhadas.
 - **Culto (repertórios)**: a ordem das músicas de cada culto, com o tom de cada uma, compartilhada
-  com a equipe.
+  com a equipe. Um repertório pode ser copiado para outro culto (mesmas músicas, tons e momentos,
+  muda só a data) pelo botão "⧉ Copiar para outro culto".
 - **Áudio**: tira os acordes de um arquivo, no próprio navegador (`assets/worker.js`).
 - **Biblioteca compartilhada**: as cifras ficam no servidor (`api.php`) e todo mundo que abre o
   Cifrador vê e edita as mesmas. É aberta, sem login, como a Escala do Louvor.

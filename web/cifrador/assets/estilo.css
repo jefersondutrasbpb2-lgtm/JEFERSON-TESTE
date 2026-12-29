@@ -847,7 +847,6 @@ textarea {
   padding: 0 5px;
 }
 
-
 /* ===================== Ajustes gerais ===================== */
 [hidden] {
   display: none !important;
@@ -1092,7 +1091,8 @@ body.culto .sheet {
   background: var(--surface);
   border-top: 1px solid var(--line);
   box-shadow: 0 -4px 16px #0000001a;
-  padding: var(--space-3) max(var(--space-5), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-bottom, 0px));
+  padding: var(--space-3) max(var(--space-5), env(safe-area-inset-left, 0px))
+    max(var(--space-3), env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1195,7 +1195,6 @@ body.culto .sheet {
   }
 }
 
-
 /* ===================== Ajustar à tela ===================== */
 .sheet .secao {
   break-inside: avoid;
@@ -1235,7 +1234,9 @@ body.culto.ajuste .sheet .gap {
   height: 0.35em;
 }
 body.culto.ajuste .cultobar {
-  transition: opacity 0.25s, transform 0.25s;
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
 }
 body.culto.ajuste.ocioso .cultobar {
   opacity: 0;
@@ -2170,7 +2171,39 @@ body.culto.com-setas .cifra-grid {
 .rep-cab p::first-letter {
   text-transform: uppercase;
 }
-
+/* Cópia para outro culto: de onde veio e aviso de data já ocupada */
+.rep-nota {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--chord-soft);
+  color: var(--ink);
+}
+.rep-nota:empty {
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+}
+#repCopiarMenu {
+  min-width: 280px;
+}
+@media (max-width: 600px) {
+  .so-larga {
+    display: none;
+  }
+  /* No celular o menu abre na largura da barra (preso ao botão, sairia pela esquerda) */
+  #repEdit .songbar {
+    position: relative;
+  }
+  #repEdit .songbar .menuwrap {
+    position: static;
+  }
+  #repCopiarMenu {
+    left: 0;
+    right: 0;
+    min-width: 0;
+  }
+}
 
 /* ===================== Acessibilidade ===================== */
 :root {
@@ -2202,7 +2235,9 @@ textarea,
 /* Anel de foco também no campo grande da busca (2.4.7) */
 .busca-campo:focus-within {
   border-color: var(--chord) !important;
-  box-shadow: 0 0 0 3px var(--chord-soft), 0 0 0 4px var(--chord);
+  box-shadow:
+    0 0 0 3px var(--chord-soft),
+    0 0 0 4px var(--chord);
 }
 /* Título que recebe o foco ao trocar de tela: sem anel ao clicar, com anel pelo teclado */
 h1[tabindex="-1"]:focus {

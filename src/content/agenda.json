@@ -282,6 +282,47 @@
           "es": "Cartel de la Cena de Navidad de la Iglesia Evangélica Congregacional de Pombal: 25/12, después del culto de Navidad. Hablar con Marinalva o Jerlândia; plazo para dar el nombre: hasta el 10/12"
         }
       }
+    },
+    {
+      "id": "culto-de-ano-novo-2026",
+      "date": "2026-12-31",
+      "time": "22:00",
+      "highlight": true,
+      "category": {
+        "pt": "Culto especial",
+        "en": "Special service",
+        "es": "Culto especial"
+      },
+      "title": {
+        "pt": "Culto de Ano Novo",
+        "en": "New Year's service",
+        "es": "Culto de Año Nuevo"
+      },
+      "description": {
+        "pt": "Participe juntamente com a sua família do nosso Culto de Ano Novo. Vamos celebrar tudo o que o Senhor fez e fará!",
+        "en": "Join us with your family for our New Year's service. Let us celebrate all that the Lord has done and will do!",
+        "es": "Participa junto con tu familia de nuestro Culto de Año Nuevo. ¡Vamos a celebrar todo lo que el Señor hizo y hará!"
+      },
+      "recap": {
+        "pt": "A igreja se reuniu com as famílias na virada do ano para celebrar tudo o que o Senhor fez e fará.",
+        "en": "The church gathered with families at the turn of the year to celebrate all that the Lord has done and will do.",
+        "es": "La iglesia se reunió con las familias en el cambio de año para celebrar todo lo que el Señor hizo y hará."
+      },
+      "location": {
+        "pt": "IEC Pombal",
+        "en": "IEC Pombal",
+        "es": "IEC Pombal"
+      },
+      "poster": {
+        "src": "/images/eventos/culto-de-ano-novo-2026.webp",
+        "width": 1000,
+        "height": 1250,
+        "alt": {
+          "pt": "Cartaz do Culto de Ano Novo da Igreja Evangélica Congregacional de Pombal: quinta-feira, 31 de dezembro, às 22h. Participe juntamente com a sua família. Vamos celebrar tudo que o Senhor fez e fará!",
+          "en": "Poster for the New Year's service of the Congregational Evangelical Church of Pombal: Thursday, December 31, at 10 p.m. Join us with your family. Let us celebrate all that the Lord has done and will do!",
+          "es": "Cartel del Culto de Año Nuevo de la Iglesia Evangélica Congregacional de Pombal: jueves 31 de diciembre, a las 22 h. Participa junto con tu familia. ¡Vamos a celebrar todo lo que el Señor hizo y hará!"
+        }
+      }
     }
   ]
 }
